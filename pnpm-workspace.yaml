@@ -1,0 +1,18 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+catalog:
+  "@types/node": ^24.0.0
+  "@types/pg": ^8.23.0
+  bullmq: ^6.9.0
+  drizzle-orm: ^0.45.4
+  ioredis: ^6.2.0
+  pg: ^8.23.0
+  pino: ^10.4.0
+  typescript: ~6.0.0
+  zod: ^4.6.0
+
+allowBuilds:
+  esbuild: true
+  msgpackr-extract: false # Optional speed-up; msgpackr works without it.

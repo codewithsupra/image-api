@@ -1,0 +1,31 @@
+{
+  "name": "image-api",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.2.2",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "pnpm db:migrate && pnpm -r --parallel run dev",
+    "build": "pnpm -r run build",
+    "db:generate": "pnpm --filter @image-api/db run generate",
+    "db:migrate": "pnpm --filter @image-api/db run migrate",
+    "typecheck": "tsc --noEmit -p tsconfig.json && pnpm -r run typecheck",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "@image-api/db": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/pg": "catalog:",
+    "eslint": "^10.0.0",
+    "pg": "catalog:",
+    "prettier": "^3.10.0",
+    "typescript": "catalog:",
+    "typescript-eslint": ">=8.70.0 <8.79.0",
+    "vitest": "^5.1.0"
+  }
+}
