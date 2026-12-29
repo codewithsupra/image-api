@@ -1,32 +1,27 @@
-import { createDatabase } from "@image-api/db";
 import { Redis } from "ioredis";
 import { afterAll, expect, test } from "vitest";
-import { buildApp } from "./app.ts";
+import { connectServices } from "../../../tests/services.ts";
 
-const { pool } = createDatabase(process.env.TEST_DATABASE_URL!);
-const redis = new Redis(process.env.TEST_REDIS_URL!);
+const services = await connectServices();
 
 // Port 1 has nothing listening, so this behaves like a Redis outage.
 const unreachableRedis = new Redis("redis://127.0.0.1:1", { maxRetriesPerRequest: 1 });
 unreachableRedis.on("error", () => {});
 
 afterAll(async () => {
-  redis.disconnect();
   unreachableRedis.disconnect();
-  await pool.end();
+  await services.close();
 });
 
-const pingPostgres = () => pool.query("select 1");
-
 test("GET /health returns 200 when Postgres and Redis respond", async () => {
-  const app = buildApp({ pingPostgres, pingRedis: () => redis.ping() });
+  const app = await services.buildApp();
   const response = await app.inject("/health");
   expect(response.statusCode).toBe(200);
   expect(response.json()).toEqual({ status: "ok", services: { postgres: "up", redis: "up" } });
 });
 
 test("GET /health returns 503 and names the service that is down", async () => {
-  const app = buildApp({ pingPostgres, pingRedis: () => unreachableRedis.ping() });
+  const app = await services.buildApp({ pingRedis: () => unreachableRedis.ping() });
   const response = await app.inject("/health");
   expect(response.statusCode).toBe(503);
   expect(response.json()).toEqual({
@@ -36,11 +31,14 @@ test("GET /health returns 503 and names the service that is down", async () => {
 });
 
 test("GET /health does not hang when a service never answers", async () => {
-  const app = buildApp({
-    pingPostgres: () => new Promise(() => {}),
-    pingRedis: () => redis.ping(),
-  });
+  const app = await services.buildApp({ pingPostgres: () => new Promise(() => {}) });
   const response = await app.inject("/health");
   expect(response.statusCode).toBe(503);
   expect(response.json().services).toEqual({ postgres: "down", redis: "up" });
+});
+
+test("unknown addresses use the standard error shape", async () => {
+  const response = await (await services.buildApp()).inject("/nope");
+  expect(response.statusCode).toBe(404);
+  expect(response.json().error.code).toBe("not_found");
 });

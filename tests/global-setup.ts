@@ -1,7 +1,7 @@
 import { runMigrations } from "@image-api/db";
 import pg from "pg";
 
-/** Creates the test database if needed and brings it up to date. */
+/** Gives every test run a fresh, fully migrated database. */
 export default async function setup() {
   const { TEST_DATABASE_URL, TEST_REDIS_URL } = process.env;
   if (!TEST_DATABASE_URL || !TEST_REDIS_URL) {
@@ -18,8 +18,9 @@ export default async function setup() {
   const admin = new pg.Client({ connectionString: url.toString() });
   await admin.connect();
   try {
-    const { rowCount } = await admin.query("select 1 from pg_database where datname = $1", [name]);
-    if (!rowCount) await admin.query(`create database ${admin.escapeIdentifier(name)}`);
+    const database = admin.escapeIdentifier(name);
+    await admin.query(`drop database if exists ${database} with (force)`);
+    await admin.query(`create database ${database}`);
   } finally {
     await admin.end();
   }

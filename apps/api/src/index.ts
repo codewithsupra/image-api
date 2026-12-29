@@ -1,11 +1,13 @@
 import { createDatabase } from "@image-api/db";
 import { loadEnv } from "@image-api/shared";
+import { createStorage, storageEnvSchema } from "@image-api/storage";
 import { Redis } from "ioredis";
 import { z } from "zod";
 import { buildApp } from "./app.ts";
+import { createImageQueue } from "./queue.ts";
 
 const env = loadEnv(
-  z.object({
+  storageEnvSchema.extend({
     DATABASE_URL: z.url(),
     REDIS_URL: z.url(),
     PORT: z.coerce.number().int().default(4000),
@@ -13,10 +15,15 @@ const env = loadEnv(
   }),
 );
 
-const { pool } = createDatabase(env.DATABASE_URL);
+const { db, pool } = createDatabase(env.DATABASE_URL);
 const redis = new Redis(env.REDIS_URL, { maxRetriesPerRequest: 1 });
+const queue = createImageQueue(redis);
+const storage = createStorage(env);
 
-const app = buildApp({
+const app = await buildApp({
+  db,
+  queue,
+  storage,
   pingPostgres: () => pool.query("select 1"),
   pingRedis: () => redis.ping(),
   logger: { level: env.LOG_LEVEL },
@@ -25,9 +32,12 @@ const app = buildApp({
 // Without listeners, a dropped connection would crash the process.
 pool.on("error", (err) => app.log.error({ err }, "postgres connection error"));
 redis.on("error", (err) => app.log.error({ err }, "redis connection error"));
+queue.on("error", (err) => app.log.error({ err }, "queue error"));
 
 async function shutdown() {
   await app.close();
+  await queue.close();
+  storage.close();
   redis.disconnect();
   await pool.end();
 }

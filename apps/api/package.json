@@ -8,8 +8,13 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@fastify/multipart": "^10.1.0",
     "@image-api/db": "workspace:*",
+    "@image-api/images": "workspace:*",
     "@image-api/shared": "workspace:*",
+    "@image-api/storage": "workspace:*",
+    "bullmq": "catalog:",
+    "drizzle-orm": "catalog:",
     "fastify": "^5.12.0",
     "ioredis": "catalog:",
     "zod": "catalog:"

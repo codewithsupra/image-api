@@ -8,8 +8,12 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@image-api/db": "workspace:*",
+    "@image-api/images": "workspace:*",
     "@image-api/shared": "workspace:*",
+    "@image-api/storage": "workspace:*",
     "bullmq": "catalog:",
+    "drizzle-orm": "catalog:",
     "ioredis": "catalog:",
     "pino": "catalog:",
     "zod": "catalog:"

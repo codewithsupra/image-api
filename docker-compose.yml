@@ -27,5 +27,27 @@ services:
       timeout: 3s
       retries: 15
 
+  # S3-compatible storage, standing in for Cloudflare R2.
+  storage:
+    image: versity/versitygw:v1.12.0
+    environment:
+      ROOT_ACCESS_KEY: local-access-key
+      ROOT_SECRET_KEY: local-secret-key
+      VGW_REGION: auto
+      VGW_HEALTH: /health
+    # Buckets are plain directories, so creating the folders creates the buckets.
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["mkdir -p /data/image-api /data/image-api-test && exec versitygw posix /data"]
+    ports:
+      - "127.0.0.1:7070:7070"
+    volumes:
+      - storage-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:7070/health"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
 volumes:
   postgres-data:
+  storage-data:

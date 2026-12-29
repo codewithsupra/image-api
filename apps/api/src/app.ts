@@ -1,16 +1,27 @@
 import type { HealthResponse, ServiceStatus } from "@image-api/shared";
 import Fastify, { type FastifyServerOptions } from "fastify";
+import { registerErrorHandling } from "./errors.ts";
+import { registerJobRoutes, type JobDependencies } from "./jobs/routes.ts";
+import { registerUploads } from "./jobs/upload.ts";
 
 const HEALTH_TIMEOUT_MS = 2_000;
 
-export interface AppDependencies {
+export interface AppDependencies extends JobDependencies {
   pingPostgres: () => Promise<unknown>;
   pingRedis: () => Promise<unknown>;
   logger?: FastifyServerOptions["logger"];
 }
 
-export function buildApp({ pingPostgres, pingRedis, logger = false }: AppDependencies) {
+export async function buildApp({
+  pingPostgres,
+  pingRedis,
+  logger = false,
+  ...jobDependencies
+}: AppDependencies) {
   const app = Fastify({ logger });
+  registerErrorHandling(app);
+  await registerUploads(app);
+  registerJobRoutes(app, jobDependencies);
 
   async function check(name: string, ping: () => Promise<unknown>): Promise<ServiceStatus> {
     try {
