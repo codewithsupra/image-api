@@ -277,7 +277,7 @@ function Actions(props: ActionsProps) {
   }
 
   return (
-    <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 font-semibold whitespace-nowrap">
+    <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 font-semibold side:flex-nowrap whitespace-nowrap">
       {isBusy ? (
         <button type="button" disabled className="h-11.5 flex-1 bg-white px-2 text-soft">
           {isWaiting ? "Waiting for the server" : "Converting"}
@@ -306,7 +306,7 @@ function Actions(props: ActionsProps) {
       <button
         type="button"
         onClick={props.onReset}
-        className="h-11 basis-full cursor-pointer underline underline-offset-3 hover:decoration-2 side:basis-auto side:pl-1.5"
+        className="h-11 basis-full cursor-pointer underline underline-offset-3 hover:decoration-2 side:basis-auto side:pl-1 side:text-[15px]"
       >
         Choose another image
       </button>
