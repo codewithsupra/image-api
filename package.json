@@ -15,7 +15,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && pnpm -r run typecheck",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:browser": "playwright test"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",
@@ -24,6 +25,7 @@
     "@image-api/queue": "workspace:*",
     "@image-api/shared": "workspace:*",
     "@image-api/storage": "workspace:*",
+    "@playwright/test": "^1.66.1",
     "@types/node": "catalog:",
     "@types/pg": "catalog:",
     "bullmq": "catalog:",

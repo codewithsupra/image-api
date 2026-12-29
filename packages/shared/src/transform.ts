@@ -1,11 +1,6 @@
 import { z } from "zod";
 
-export const IMAGE_FORMATS = ["jpeg", "png", "webp", "avif"] as const;
-export type ImageFormat = (typeof IMAGE_FORMATS)[number];
-
-export const MAX_FILE_BYTES = 10 * 1024 * 1024;
-export const MAX_INPUT_PIXELS = 25_000_000;
-export const MAX_OUTPUT_SIDE = 4096;
+import { IMAGE_FORMATS, MAX_OUTPUT_SIDE } from "./limits.ts";
 
 const side = z.coerce.number().int().min(1).max(MAX_OUTPUT_SIDE).optional();
 

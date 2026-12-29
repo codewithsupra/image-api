@@ -6,9 +6,9 @@ export {
   MAX_FILE_BYTES,
   MAX_INPUT_PIXELS,
   MAX_OUTPUT_SIDE,
-  transformOptionsSchema,
-} from "./transform.ts";
-export type { ImageFormat, TransformOptions } from "./transform.ts";
+  type ImageFormat,
+} from "./limits.ts";
+export { transformOptionsSchema, type TransformOptions } from "./transform.ts";
 export {
   INPUT_RETENTION_MS,
   LEASE_MS,

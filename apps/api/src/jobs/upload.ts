@@ -18,13 +18,13 @@ export interface Upload {
 }
 
 /** Reads an uploaded file from a form, or an image address from JSON. */
-export async function readUpload(request: FastifyRequest): Promise<Upload> {
+export async function readUpload(request: FastifyRequest, acceptUrls = true): Promise<Upload> {
   if (request.isMultipart()) {
     const { file, fields } = await readForm(request);
     return { source: { file }, options: parseOptions(fields) };
   }
   const body = z.looseObject({ url: z.string() }).safeParse(request.body);
-  if (!body.success) throw missingFile();
+  if (!acceptUrls || !body.success) throw missingFile();
   const { url, ...fields } = body.data;
   return { source: { url }, options: parseOptions(fields) };
 }

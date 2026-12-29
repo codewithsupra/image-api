@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@fastify/cors": "^11.4.3",
     "@fastify/multipart": "^10.1.0",
     "@image-api/db": "workspace:*",
     "@image-api/images": "workspace:*",

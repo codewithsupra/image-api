@@ -83,6 +83,8 @@ export async function connectServices() {
         queue,
         storage,
         download: createDownloader(),
+        redis,
+        webOrigin: "http://web.test",
         pingPostgres: () => pool.query("select 1"),
         pingRedis: () => redis.ping(),
         ...overrides,

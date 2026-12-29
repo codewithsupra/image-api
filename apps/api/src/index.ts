@@ -11,6 +11,7 @@ const env = loadEnv(
   storageEnvSchema.extend({
     DATABASE_URL: z.url(),
     REDIS_URL: z.url(),
+    WEB_ORIGIN: z.url(),
     PORT: z.coerce.number().int().default(4000),
     LOG_LEVEL: z.string().default("info"),
   }),
@@ -27,6 +28,8 @@ const app = await buildApp({
   queue,
   storage,
   download: createDownloader(),
+  redis,
+  webOrigin: env.WEB_ORIGIN,
   pingPostgres: () => pool.query("select 1"),
   pingRedis: () => redis.ping(),
   logger: { level: env.LOG_LEVEL },

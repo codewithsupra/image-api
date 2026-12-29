@@ -1,1 +1,45 @@
 @import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-familjen), system-ui, sans-serif;
+
+  --color-ink: #0f2744; /* Prussian blue */
+  --color-muted: #51657c;
+  --color-line: #d3dde5;
+  --color-mist: #edf3f6; /* The image area */
+  --color-wheat: #f5bd2b; /* The one accent */
+  --color-wheat-deep: #e5a90c;
+  --color-alarm: #a8261c;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-ink);
+  outline-offset: 2px;
+}
+
+/* The slider is an invisible range input over the image; the seam shows focus. */
+.compare-input {
+  appearance: none;
+  touch-action: pan-y; /* Dragging sideways compares; up and down still scrolls. */
+}
+.compare-input::-webkit-slider-thumb {
+  appearance: none;
+  width: 2.75rem;
+  height: 100vh;
+}
+.compare-input:focus-visible {
+  outline: none;
+}
+.compare-input:focus-visible ~ .compare-seam .compare-handle {
+  outline: 3px solid var(--color-ink);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

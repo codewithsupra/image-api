@@ -13,7 +13,7 @@ docker compose up -d --wait
 pnpm dev
 ```
 
-- Web: http://localhost:3000
+- Playground: http://localhost:3000
 - API health check: http://localhost:4000/health
 
 ## Use the API
@@ -92,6 +92,16 @@ Every credit change is a row in `credit_entries`, which is only ever added to. E
 
 After every test file, the suite checks that all balances match the ledger and that each job cost exactly what it should.
 
+## The playground
+
+The website lets anyone try the API without an account. It has its own endpoints under `/playground`, so its limits never affect API customers.
+
+- **Per visitor:** 10 images an hour, counted by IP address. IPv6 visitors are counted by /64 block, because one person usually controls the whole block.
+- **For everyone together:** 500 images a day, paid from a shared playground account that refills on the first visit after midnight UTC. This still holds if Redis is down and the hourly limit can't be checked.
+- **Uploads only:** it doesn't fetch web addresses.
+
+Sample images: _The Great Wave_ and _Wheat Field with Cypresses_ from The Met's Open Access collection, and a space station photo from NASA. All are in the public domain.
+
 ## How image addresses are fetched safely
 
 Fetching an address chosen by a user is risky. The server can reach places outsiders can't, such as its own Redis or the hosting provider's internal pages. This attack is called server-side request forgery (SSRF).
@@ -111,4 +121,6 @@ pnpm lint
 pnpm typecheck
 pnpm test   # uses the real Postgres, Redis and storage from Docker
 pnpm build
+pnpm exec playwright install chromium   # once, before the browser tests
+pnpm test:browser   # tries the playground in a real browser at seven screen sizes
 ```

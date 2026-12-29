@@ -3,7 +3,7 @@ import { enqueueJob, type ImageQueue } from "@image-api/queue";
 import { withTimeout } from "@image-api/shared";
 import type { Storage } from "@image-api/storage";
 import { and, eq } from "drizzle-orm";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { ApiError } from "../errors.ts";
 import type { Download } from "../remote/download.ts";
@@ -27,17 +27,25 @@ export interface JobDependencies {
   maxWaitMs?: number;
 }
 
+export interface JobRouteOptions {
+  acceptUrls?: boolean;
+  /** Runs before the upload is read, so refused requests cost very little. */
+  beforeSubmit?: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
+}
+
 export function registerJobRoutes(
   app: FastifyInstance,
   { db, accountId, queue, storage, download, maxWaitMs = DEFAULT_WAIT_MS }: JobDependencies,
+  { acceptUrls = true, beforeSubmit }: JobRouteOptions = {},
 ) {
-  app.post("/v1/jobs", async (request, reply) => {
+  app.post("/jobs", async (request, reply) => {
     const query = submitQuerySchema.safeParse(request.query);
     if (!query.success) {
       throw new ApiError(400, "invalid_options", "wait: must be true or false");
     }
     const idempotencyKey = readIdempotencyKey(request);
-    const upload = await readUpload(request);
+    await beforeSubmit?.(request, reply);
+    const upload = await readUpload(request, acceptUrls);
     const { job, created } = await submitJob(
       { db, storage, download, log: request.log },
       { accountId, upload, idempotencyKey },
@@ -62,7 +70,7 @@ export function registerJobRoutes(
     return reply.code(202).send(await presentJob(job, storage));
   });
 
-  app.get<{ Params: { id: string } }>("/v1/jobs/:id", async (request) => {
+  app.get<{ Params: { id: string } }>("/jobs/:id", async (request) => {
     const id = z.uuid().safeParse(request.params.id);
     const [job] = id.success
       ? await db

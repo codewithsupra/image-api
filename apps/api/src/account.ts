@@ -10,7 +10,7 @@ export function registerAccountRoutes(
   app: FastifyInstance,
   { db, accountId }: AccountDependencies,
 ) {
-  app.get("/v1/account", async () => {
+  app.get("/account", async () => {
     const { name, balance } = await getAccount(db, accountId);
     return { name, credits: balance };
   });
