@@ -55,8 +55,8 @@ test("queued jobs survive Redis losing all its data", async () => {
 });
 
 test("a job finishes after its worker is force-stopped part-way through", async () => {
-  // Large enough that AVIF encoding takes a few seconds.
-  const job = await services.createJob(await makeTestImage(4000, 3000), { format: "avif" });
+  // Encoding takes about a second: long enough to interrupt, even on a fast machine.
+  const job = await services.createJob(await makeTestImage(1600, 1200), { format: "avif" });
   await enqueueJob(services.db, services.queue, job);
 
   const child = spawn(process.execPath, [fileURLToPath(new URL("./index.ts", import.meta.url))], {
