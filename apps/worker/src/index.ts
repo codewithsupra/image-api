@@ -5,7 +5,7 @@ import { createStorage, storageEnvSchema } from "@image-api/storage";
 import { Redis } from "ioredis";
 import { pino } from "pino";
 import { z } from "zod";
-import { deleteExpiredFiles } from "./cleanup.ts";
+import { deleteExpiredFiles, deleteStrayFiles } from "./cleanup.ts";
 import { recoverJobs } from "./recover.ts";
 import { repeat } from "./repeat.ts";
 import { createImageWorker } from "./worker.ts";
@@ -44,7 +44,10 @@ const stopRecovery = repeat(
   (err) => log.error({ err }, "recovery check failed"),
 );
 const stopCleanup = repeat(
-  () => deleteExpiredFiles(services),
+  async () => {
+    await deleteExpiredFiles(services);
+    await deleteStrayFiles(services);
+  },
   CLEANUP_INTERVAL_MS,
   (err) => log.error({ err }, "file cleanup failed"),
 );

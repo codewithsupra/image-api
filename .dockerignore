@@ -1,0 +1,10 @@
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!scripts
+!apps
+!packages
+apps/web
+**/node_modules
+**/*.test.ts

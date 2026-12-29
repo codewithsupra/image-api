@@ -8,9 +8,9 @@ const WINDOW_SECONDS = 60 * 60;
 const REDIS_TIMEOUT_MS = 1_000;
 
 /** Allows each visitor a number of requests per hour. */
-export function createRateLimit(redis: Redis, limit: number) {
+export function createRateLimit(redis: Redis, limit: number, clientIpHeader?: string) {
   return async function checkRateLimit(request: FastifyRequest, reply: FastifyReply) {
-    const key = `rate:playground:${visitorKey(request.ip)}`;
+    const key = `rate:playground:${visitorKey(clientIp(request, clientIpHeader))}`;
     let count: number;
     let secondsLeft: number;
     try {
@@ -39,6 +39,12 @@ export function createRateLimit(redis: Redis, limit: number) {
       );
     }
   };
+}
+
+/** Behind a hosting provider's proxy, the connection itself comes from the proxy. */
+function clientIp(request: FastifyRequest, header?: string): string {
+  const reported = header && request.headers[header];
+  return typeof reported === "string" && ipaddr.isValid(reported) ? reported : request.ip;
 }
 
 /** One IPv6 customer usually controls a whole /64 block, so count it as one. */

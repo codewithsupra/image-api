@@ -27,7 +27,7 @@ services:
       timeout: 3s
       retries: 15
 
-  # S3-compatible storage, standing in for Cloudflare R2.
+  # S3-compatible storage, standing in for Neon Object Storage.
   storage:
     image: versity/versitygw:v1.12.0
     environment:

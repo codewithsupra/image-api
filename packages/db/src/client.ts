@@ -3,7 +3,7 @@ import pg from "pg";
 import * as schema from "./schema.ts";
 
 export function createDatabase(url: string) {
-  const pool = new pg.Pool({ connectionString: url, connectionTimeoutMillis: 2_000 });
+  const pool = new pg.Pool({ connectionString: url, connectionTimeoutMillis: 5_000 });
   return { db: drizzle(pool, { schema }), pool };
 }
 

@@ -119,3 +119,69 @@ test("refills to the daily allowance once a day", async () => {
   await Promise.all([1, 2, 3].map(() => refillPlayground(services.db, tomorrow)));
   expect(await playgroundBalance()).toBe(PLAYGROUND_DAILY_CREDITS);
 });
+
+test("keeps results small enough for the free server", async () => {
+  const optionsFor = async (fields: Record<string, string>) => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/playground/jobs",
+      remoteAddress: newVisitor(),
+      payload: uploadForm(photo, fields),
+    });
+    return (await services.getJob(response.json().id)).options;
+  };
+  expect(await optionsFor({ width: "4000", height: "4000" })).toMatchObject({
+    width: 1600,
+    height: 2400,
+  });
+  expect(await optionsFor({})).toMatchObject({ width: 1600, height: 2400 });
+  expect(await optionsFor({ width: "800" })).toMatchObject({ width: 800 });
+});
+
+test("refuses files over 5 MB, which /v1 still accepts", async () => {
+  const large = Buffer.concat([photo, Buffer.alloc(5 * 1024 * 1024)]);
+  const send = (url: string) =>
+    app.inject({ method: "POST", url, remoteAddress: newVisitor(), payload: uploadForm(large) });
+  const refused = await send("/playground/jobs");
+  expect(refused.statusCode).toBe(413);
+  expect(refused.json().error.message).toBe("The file is over the 5 MB limit.");
+  expect((await send("/v1/jobs")).statusCode).toBe(202);
+});
+
+test("tells visitors apart behind a proxy, using only the trusted header", async () => {
+  const proxied = await services.buildApp({ clientIpHeader: "x-real-visitor" });
+  const [proxy, first, second] = [newVisitor(), newVisitor(), newVisitor()];
+  const remaining = async (headers: Record<string, string>) => {
+    const response = await proxied.inject({
+      method: "POST",
+      url: "/playground/jobs",
+      remoteAddress: proxy,
+      headers,
+      payload: {},
+    });
+    return response.headers["ratelimit-remaining"];
+  };
+  expect(await remaining({ "x-real-visitor": first })).toBe("9");
+  expect(await remaining({ "x-real-visitor": second })).toBe("9");
+  expect(await remaining({ "x-real-visitor": first, "x-forwarded-for": second })).toBe("8");
+  expect(await remaining({ "x-real-visitor": "nonsense" })).toBe("9"); // Counts the proxy.
+});
+
+test("/v1 is switched off unless it is given an account", async () => {
+  const closed = await services.buildApp({ accountId: undefined });
+  expect((await closed.inject("/v1/account")).statusCode).toBe(404);
+  expect((await closed.inject({ method: "POST", url: "/v1/jobs" })).statusCode).toBe(404);
+  expect((await closed.inject("/playground/status")).statusCode).toBe(200);
+});
+
+test("refuses large AVIF images, which need the most memory to open", async () => {
+  const send = async (width: number) =>
+    app.inject({
+      method: "POST",
+      url: "/playground/jobs",
+      remoteAddress: newVisitor(),
+      payload: uploadForm(await makeTestImage(width, 2_000, "avif")),
+    });
+  expect((await send(3_010)).json().error.code).toBe("image_too_large");
+  expect((await send(100)).statusCode).toBe(202);
+});

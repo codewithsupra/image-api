@@ -39,11 +39,10 @@ export function Controls({ options, onChange }: ControlsProps) {
       <label className="block">
         <span className="mb-1.5 block font-medium">Width</span>
         <select
-          value={options.width ?? ""}
-          onChange={(event) => onChange({ ...options, width: Number(event.target.value) || null })}
+          value={options.width}
+          onChange={(event) => onChange({ ...options, width: Number(event.target.value) })}
           className="h-11 w-full rounded-lg border border-line bg-white px-3"
         >
-          <option value="">Same as original</option>
           {WIDTHS.map((width) => (
             <option key={width} value={width}>
               {width} px

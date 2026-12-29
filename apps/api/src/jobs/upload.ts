@@ -17,10 +17,18 @@ export interface Upload {
   options: TransformOptions;
 }
 
+export interface UploadRules {
+  acceptUrls?: boolean;
+  maxFileBytes?: number;
+}
+
 /** Reads an uploaded file from a form, or an image address from JSON. */
-export async function readUpload(request: FastifyRequest, acceptUrls = true): Promise<Upload> {
+export async function readUpload(
+  request: FastifyRequest,
+  { acceptUrls = true, maxFileBytes = MAX_FILE_BYTES }: UploadRules = {},
+): Promise<Upload> {
   if (request.isMultipart()) {
-    const { file, fields } = await readForm(request);
+    const { file, fields } = await readForm(request, maxFileBytes);
     return { source: { file }, options: parseOptions(fields) };
   }
   const body = z.looseObject({ url: z.string() }).safeParse(request.body);
@@ -29,11 +37,11 @@ export async function readUpload(request: FastifyRequest, acceptUrls = true): Pr
   return { source: { url }, options: parseOptions(fields) };
 }
 
-async function readForm(request: FastifyRequest) {
+async function readForm(request: FastifyRequest, maxFileBytes: number) {
   let file: Buffer | undefined;
   const fields: Record<string, unknown> = {};
   try {
-    for await (const part of request.parts()) {
+    for await (const part of request.parts({ limits: { fileSize: maxFileBytes } })) {
       if (part.type === "field") {
         fields[part.fieldname] = part.value;
       } else {
@@ -46,7 +54,7 @@ async function readForm(request: FastifyRequest) {
       throw new ApiError(
         413,
         "file_too_large",
-        `The file is over the ${MAX_FILE_BYTES / 1024 / 1024} MB limit.`,
+        `The file is over the ${maxFileBytes / 1024 / 1024} MB limit.`,
       );
     }
     throw error;

@@ -54,7 +54,8 @@ function encode(image: Sharp, format: ImageFormat, quality?: number): Sharp {
     case "webp":
       return image.webp({ quality: quality ?? 80 });
     case "avif":
-      return image.avif({ quality: quality ?? 50 });
+      // The default effort of 4 takes about 20 times longer for the same file size.
+      return image.avif({ quality: quality ?? 50, effort: 2 });
     case "png":
       // PNG is lossless unless a quality is given, which limits it to 256 colours.
       // The exact value matters little: most give the same result.

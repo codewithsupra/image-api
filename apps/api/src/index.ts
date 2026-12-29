@@ -12,6 +12,9 @@ const env = loadEnv(
     DATABASE_URL: z.url(),
     REDIS_URL: z.url(),
     WEB_ORIGIN: z.url(),
+    CLIENT_IP_HEADER: z.string().toLowerCase().optional(),
+    // Until API keys exist, /v1 lets anyone in, so it must be switched on explicitly.
+    OPEN_V1: z.stringbool().default(false),
     PORT: z.coerce.number().int().default(4000),
     LOG_LEVEL: z.string().default("info"),
   }),
@@ -24,12 +27,13 @@ const storage = createStorage(env);
 
 const app = await buildApp({
   db,
-  accountId: TEST_ACCOUNT_ID,
+  accountId: env.OPEN_V1 ? TEST_ACCOUNT_ID : undefined,
   queue,
   storage,
   download: createDownloader(),
   redis,
   webOrigin: env.WEB_ORIGIN,
+  clientIpHeader: env.CLIENT_IP_HEADER,
   pingPostgres: () => pool.query("select 1"),
   pingRedis: () => redis.ping(),
   logger: { level: env.LOG_LEVEL },

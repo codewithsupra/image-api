@@ -1,6 +1,6 @@
 "use client";
 
-import { MAX_FILE_BYTES } from "@image-api/shared/limits";
+import { PLAYGROUND_MAX_FILE_BYTES } from "@image-api/shared/limits";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   describeError,
@@ -114,7 +114,7 @@ export function usePlayground(apiUrl: string) {
 /** Catches obvious problems before spending one of the visitor's images. */
 function findProblem(file: File): string | null {
   if (!ACCEPTED_TYPES.includes(file.type)) return "Choose a JPEG, PNG, WebP or AVIF image.";
-  if (file.size > MAX_FILE_BYTES)
-    return "This image is over the 10 MB limit. Choose a smaller one.";
+  if (file.size > PLAYGROUND_MAX_FILE_BYTES)
+    return "This image is over the 5 MB limit. Choose a smaller one.";
   return null;
 }

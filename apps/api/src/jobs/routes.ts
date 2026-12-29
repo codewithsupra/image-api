@@ -1,6 +1,7 @@
 import { jobs, type Database } from "@image-api/db";
+import type { ImageInfo } from "@image-api/images";
 import { enqueueJob, type ImageQueue } from "@image-api/queue";
-import { withTimeout } from "@image-api/shared";
+import { withTimeout, type TransformOptions } from "@image-api/shared";
 import type { Storage } from "@image-api/storage";
 import { and, eq } from "drizzle-orm";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -10,7 +11,7 @@ import type { Download } from "../remote/download.ts";
 import { readIdempotencyKey } from "./idempotency.ts";
 import { presentJob } from "./present.ts";
 import { submitJob } from "./submit.ts";
-import { readUpload } from "./upload.ts";
+import { readUpload, type UploadRules } from "./upload.ts";
 import { isFinished, waitUntilFinished } from "./wait.ts";
 
 const ENQUEUE_TIMEOUT_MS = 2_000;
@@ -27,8 +28,10 @@ export interface JobDependencies {
   maxWaitMs?: number;
 }
 
-export interface JobRouteOptions {
-  acceptUrls?: boolean;
+export interface JobRouteOptions extends UploadRules {
+  /** Adjusts the requested options, for example to keep results small. */
+  limitOptions?: (options: TransformOptions) => TransformOptions;
+  checkImage?: (image: ImageInfo) => void;
   /** Runs before the upload is read, so refused requests cost very little. */
   beforeSubmit?: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
 }
@@ -36,7 +39,7 @@ export interface JobRouteOptions {
 export function registerJobRoutes(
   app: FastifyInstance,
   { db, accountId, queue, storage, download, maxWaitMs = DEFAULT_WAIT_MS }: JobDependencies,
-  { acceptUrls = true, beforeSubmit }: JobRouteOptions = {},
+  { beforeSubmit, limitOptions, checkImage, ...uploadRules }: JobRouteOptions = {},
 ) {
   app.post("/jobs", async (request, reply) => {
     const query = submitQuerySchema.safeParse(request.query);
@@ -45,10 +48,11 @@ export function registerJobRoutes(
     }
     const idempotencyKey = readIdempotencyKey(request);
     await beforeSubmit?.(request, reply);
-    const upload = await readUpload(request, acceptUrls);
+    const upload = await readUpload(request, uploadRules);
+    if (limitOptions) upload.options = limitOptions(upload.options);
     const { job, created } = await submitJob(
       { db, storage, download, log: request.log },
-      { accountId, upload, idempotencyKey },
+      { accountId, upload, idempotencyKey, checkImage },
     );
     if (!created) reply.header("Idempotent-Replayed", "true");
 

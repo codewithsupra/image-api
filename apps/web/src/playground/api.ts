@@ -19,7 +19,9 @@ export interface Job {
 /** A problem with a message written for the visitor. */
 export class PlaygroundError extends Error {}
 
-const POLL_MS = 300;
+/** Checks often at first, then less, to go easy on a small server. */
+const FIRST_POLL_MS = 300;
+const SLOWEST_POLL_MS = 2_000;
 const GIVE_UP_AFTER_MS = 3 * 60_000;
 
 /** Resolves once the server answers. Free hosting can take a minute to wake. */
@@ -83,12 +85,14 @@ export async function followJob(
   const deadline = Date.now() + GIVE_UP_AFTER_MS;
   let current = job;
   let failures = 0;
+  let pollMs = FIRST_POLL_MS;
   onUpdate(current);
   while (current.status === "queued" || current.status === "processing") {
     if (Date.now() > deadline) {
       throw new PlaygroundError("This is taking too long. Try again with a smaller image.");
     }
-    await pause(POLL_MS, signal);
+    await pause(pollMs, signal);
+    pollMs = Math.min(pollMs * 1.3, SLOWEST_POLL_MS);
     try {
       current = await fetchJob(apiUrl, job.id, signal);
       failures = 0;

@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": { "lib": ["ES2024", "DOM"] },
-  "include": ["tests", "vitest.config.ts", "playwright.config.ts"]
+  "include": ["tests", "vitest.config.ts", "playwright.config.ts", "scripts"]
 }

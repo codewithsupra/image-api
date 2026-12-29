@@ -5,7 +5,7 @@ import { accounts, creditEntries } from "./schema.ts";
 
 /** All playground visitors share this account. */
 export const PLAYGROUND_ACCOUNT_ID = "00000000-0000-4000-8000-000000000002";
-export const PLAYGROUND_DAILY_CREDITS = 500;
+export const PLAYGROUND_DAILY_CREDITS = 100;
 
 /**
  * Tops the playground up to its daily allowance, once per day (UTC). This runs

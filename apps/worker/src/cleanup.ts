@@ -1,5 +1,5 @@
 import { jobs } from "@image-api/db";
-import { INPUT_RETENTION_MS, OUTPUT_RETENTION_MS } from "@image-api/shared";
+import { INPUT_RETENTION_MS, OUTPUT_RETENTION_MS, STRAY_FILE_AGE_MS } from "@image-api/shared";
 import { and, eq, isNotNull, isNull, lt } from "drizzle-orm";
 import type { WorkerServices } from "./process-job.ts";
 
@@ -63,4 +63,22 @@ export async function deleteExpiredFiles(
       if (batch.length < BATCH_SIZE) return count;
     }
   }
+}
+
+/**
+ * Deletes files that no job knows about, such as an upload whose job was never
+ * saved. Neon doesn't run storage expiry rules, so this does the same work.
+ */
+export async function deleteStrayFiles(
+  { storage, log }: Pick<WorkerServices, "storage" | "log">,
+  { now = new Date(), prefix = "" } = {},
+) {
+  let count = 0;
+  const cutoff = new Date(now.getTime() - STRAY_FILE_AGE_MS);
+  for await (const key of storage.listOlderThan(cutoff, prefix)) {
+    await storage.delete(key);
+    count++;
+  }
+  if (count) log.warn({ count }, "deleted stray files");
+  return count;
 }

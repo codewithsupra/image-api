@@ -2,7 +2,7 @@ import type { ImageFormat } from "@image-api/shared/limits";
 
 export interface Options {
   format: ImageFormat;
-  width: number | null;
+  width: number;
   quality: number;
 }
 
@@ -20,8 +20,10 @@ export const DEFAULT_OPTIONS: Options = { format: "webp", width: 1200, quality: 
 
 /** The form fields to send. PNG has no quality, because it stays lossless. */
 export function toFields({ format, width, quality }: Options): [string, string][] {
-  const fields: [string, string][] = [["format", format]];
-  if (width) fields.unshift(["width", String(width)]);
+  const fields: [string, string][] = [
+    ["width", String(width)],
+    ["format", format],
+  ];
   if (format !== "png") fields.push(["quality", String(quality)]);
   return fields;
 }
@@ -29,7 +31,7 @@ export function toFields({ format, width, quality }: Options): [string, string][
 export function toCurl(apiUrl: string, fileName: string, options: Options): string {
   const quoted = /^[\w.-]+$/.test(fileName) ? fileName : `'${fileName.replaceAll("'", `'\\''`)}'`;
   const fields = toFields(options).map(([name, value]) => `-F ${name}=${value}`);
-  return ["curl", `-F file=@${quoted}`, ...fields, `${apiUrl}/v1/jobs`].join(" ");
+  return ["curl", `-F file=@${quoted}`, ...fields, `${apiUrl}/playground/jobs`].join(" ");
 }
 
 export function formatBytes(bytes: number): string {

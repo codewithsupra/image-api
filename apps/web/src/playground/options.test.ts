@@ -5,10 +5,10 @@ const url = "https://api.test";
 
 test("the curl command matches the chosen options", () => {
   expect(toCurl(url, "photo.jpg", DEFAULT_OPTIONS)).toBe(
-    "curl -F file=@photo.jpg -F width=1200 -F format=webp -F quality=80 https://api.test/v1/jobs",
+    "curl -F file=@photo.jpg -F width=1200 -F format=webp -F quality=80 https://api.test/playground/jobs",
   );
-  expect(toCurl(url, "photo.jpg", { format: "png", width: null, quality: 80 })).toBe(
-    "curl -F file=@photo.jpg -F format=png https://api.test/v1/jobs",
+  expect(toCurl(url, "photo.jpg", { format: "png", width: 800, quality: 80 })).toBe(
+    "curl -F file=@photo.jpg -F width=800 -F format=png https://api.test/playground/jobs",
   );
 });
 

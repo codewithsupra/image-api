@@ -1,0 +1,39 @@
+# The API and worker on Render's free plan. The website is on Vercel; the
+# database and files are on Neon.
+services:
+  - type: web
+    name: image-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    autoDeployTrigger: checksPass # Only after CI passes.
+    # Not /health: that fails while Redis restarts, which the app survives.
+    healthCheckPath: /playground/status
+    envVars:
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: image-api-redis
+          property: connectionString
+      # Entered in the Render dashboard, never stored here.
+      - key: DATABASE_URL
+        sync: false
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_REGION
+        sync: false
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: WEB_ORIGIN
+        sync: false
+
+  - type: keyvalue
+    name: image-api-redis
+    plan: free
+    region: frankfurt
+    ipAllowList: [] # Only reachable from inside Render.
+    maxmemoryPolicy: noeviction # Evicted keys would mean lost queue entries.

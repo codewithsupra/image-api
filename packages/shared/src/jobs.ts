@@ -10,3 +10,5 @@ export const LEASE_MS = 90_000;
 const HOUR_MS = 60 * 60 * 1_000;
 export const INPUT_RETENTION_MS = 24 * HOUR_MS;
 export const OUTPUT_RETENTION_MS = 7 * 24 * HOUR_MS;
+/** Past every other limit, so any file this old was left behind by mistake. */
+export const STRAY_FILE_AGE_MS = 8 * 24 * HOUR_MS;

@@ -1,6 +1,7 @@
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  paginateListObjectsV2,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
@@ -51,6 +52,15 @@ export function createStorage(env: z.output<typeof storageEnvSchema>) {
     /** Deleting a file that is already gone also succeeds. */
     async delete(key: string): Promise<void> {
       await client.send(new DeleteObjectCommand({ Bucket, Key: key }));
+    },
+
+    /** Lists files last changed before a date. */
+    async *listOlderThan(date: Date, prefix = ""): AsyncGenerator<string> {
+      for await (const page of paginateListObjectsV2({ client }, { Bucket, Prefix: prefix })) {
+        for (const { Key, LastModified } of page.Contents ?? []) {
+          if (Key && LastModified && LastModified < date) yield Key;
+        }
+      }
     },
 
     /** A temporary link that lets anyone holding it download this one file. */

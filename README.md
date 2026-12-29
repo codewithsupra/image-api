@@ -97,8 +97,9 @@ After every test file, the suite checks that all balances match the ledger and t
 The website lets anyone try the API without an account. It has its own endpoints under `/playground`, so its limits never affect API customers.
 
 - **Per visitor:** 10 images an hour, counted by IP address. IPv6 visitors are counted by /64 block, because one person usually controls the whole block.
-- **For everyone together:** 500 images a day, paid from a shared playground account that refills on the first visit after midnight UTC. This still holds if Redis is down and the hourly limit can't be checked.
-- **Uploads only:** it doesn't fetch web addresses.
+- **For everyone together:** 100 images a day, paid from a shared playground account that refills on the first visit after midnight UTC. This still holds if Redis is down and the hourly limit can't be checked.
+- **Small images:** files up to 5 MB and results up to 1600 × 2400, to fit the free server's memory. It doesn't fetch web addresses.
+- **`/v1` is switched off on the public server** until API keys exist.
 
 Sample images: _The Great Wave_ and _Wheat Field with Cypresses_ from The Met's Open Access collection, and a space station photo from NASA. All are in the public domain.
 
