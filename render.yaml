@@ -2,7 +2,7 @@
 # database and files are on Neon.
 services:
   - type: web
-    name: image-api
+    name: codewithsupra-image-api
     runtime: docker
     plan: free
     region: frankfurt
@@ -15,20 +15,23 @@ services:
           type: keyvalue
           name: image-api-redis
           property: connectionString
-      # Entered in the Render dashboard, never stored here.
-      - key: DATABASE_URL
-        sync: false
+      # Render's proxy puts the visitor's real address here.
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip
+      - key: WEB_ORIGIN
+        value: https://image-api-playground.vercel.app
       - key: S3_ENDPOINT
-        sync: false
+        value: https://br-orange-sun-bh512wih.storage.c-10.eu-central-1.aws.neon.tech
       - key: S3_REGION
-        sync: false
+        value: eu-central-1
       - key: S3_BUCKET
+        value: image-api
+      # Secrets: entered in the Render dashboard, never stored here.
+      - key: DATABASE_URL
         sync: false
       - key: S3_ACCESS_KEY_ID
         sync: false
       - key: S3_SECRET_ACCESS_KEY
-        sync: false
-      - key: WEB_ORIGIN
         sync: false
 
   - type: keyvalue
