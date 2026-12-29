@@ -2,6 +2,7 @@ import type { ImageFormat, TransformOptions } from "@image-api/shared";
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   check,
   index,
   integer,
@@ -14,6 +15,8 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
+export const plan = pgEnum("plan", ["free", "pro"]);
+
 /** The balance is a running total of the account's credit entries. */
 export const accounts = pgTable(
   "accounts",
@@ -23,6 +26,21 @@ export const accounts = pgTable(
     // Only accounts of people who signed in have one. Names can change, IDs can't.
     githubId: bigint("github_id", { mode: "number" }).unique(),
     balance: integer().notNull().default(0),
+
+    // Empty for the playground and test accounts, whose credits never renew by themselves.
+    plan: plan(),
+    // The period the current credits were given for, such as "free:2027-01".
+    renewedFor: text("renewed_for"),
+
+    // A copy of what Stripe says. Stripe stays the source of truth.
+    stripeCustomerId: text("stripe_customer_id").unique(),
+    proUntil: timestamp("pro_until", { withTimezone: true }),
+    proIsEnding: boolean("pro_is_ending").notNull().default(false),
+    // Checks with Stripe are numbered, so a slow answer can't overwrite a newer one.
+    planChecks: integer("plan_checks").notNull().default(0),
+    planApplied: integer("plan_applied").notNull().default(0),
+    planCheckedAt: timestamp("plan_checked_at", { withTimezone: true }),
+
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [check("accounts_balance_not_negative", sql`${table.balance} >= 0`)],
@@ -55,6 +73,8 @@ export const apiKeys = pgTable(
   },
   (table) => [index("api_keys_account_idx").on(table.accountId)],
 );
+
+export type Account = typeof accounts.$inferSelect;
 
 export const jobStatus = pgEnum("job_status", ["queued", "processing", "completed", "failed"]);
 
@@ -112,13 +132,14 @@ export const jobs = pgTable(
     index("jobs_unfinished_idx")
       .on(table.status, table.queuedAt)
       .where(sql`${table.status} in ('queued', 'processing')`),
+    index("jobs_created_idx").on(table.createdAt),
     index("jobs_account_recent_idx").on(table.accountId, table.createdAt),
   ],
 );
 
 export type Job = typeof jobs.$inferSelect;
 
-export const creditReason = pgEnum("credit_reason", ["grant", "job", "refund"]);
+export const creditReason = pgEnum("credit_reason", ["grant", "job", "refund", "renewal"]);
 
 /** Every credit change, ever. Rows are only added, never edited or deleted. */
 export const creditEntries = pgTable(
@@ -131,11 +152,15 @@ export const creditEntries = pgTable(
     jobId: uuid("job_id").references(() => jobs.id),
     amount: integer().notNull(),
     reason: creditReason().notNull(),
+    // Set on renewals: the month or paid period they are for.
+    period: text(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     // At most one charge and one refund per job, enforced by the database.
     unique("credit_entries_once_per_job").on(table.jobId, table.reason),
+    // Each period renews at most once, however often Stripe tells us about it.
+    unique("credit_entries_once_per_period").on(table.accountId, table.period),
     index("credit_entries_account_idx").on(table.accountId),
   ],
 );

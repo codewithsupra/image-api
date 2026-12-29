@@ -6,6 +6,7 @@ import { Redis } from "ioredis";
 import { z } from "zod";
 import { buildApp } from "./app.ts";
 import { createGitHub } from "./auth/github.ts";
+import { createBilling } from "./billing/stripe.ts";
 import { createDownloader } from "./remote/download.ts";
 
 const env = loadEnv(
@@ -17,6 +18,10 @@ const env = loadEnv(
     // Without these the API still works, but nobody can sign in.
     GITHUB_CLIENT_ID: z.string().optional(),
     GITHUB_CLIENT_SECRET: z.string().optional(),
+    // Without these everything works except upgrading to Pro.
+    STRIPE_SECRET_KEY: z.string().optional(),
+    STRIPE_WEBHOOK_SECRET: z.string().optional(),
+    STRIPE_PRICE_ID: z.string().optional(),
     PORT: z.coerce.number().int().default(4000),
     LOG_LEVEL: z.string().default("info"),
   }),
@@ -38,9 +43,20 @@ const github =
       })
     : undefined;
 
+const {
+  STRIPE_SECRET_KEY: secretKey,
+  STRIPE_WEBHOOK_SECRET: webhookSecret,
+  STRIPE_PRICE_ID: priceId,
+} = env;
+const billing =
+  secretKey && webhookSecret && priceId
+    ? createBilling({ secretKey, webhookSecret, priceId })
+    : undefined;
+
 const app = await buildApp({
   db,
   github,
+  billing,
   queue,
   storage,
   download: createDownloader(),

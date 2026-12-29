@@ -1,18 +1,20 @@
 import {
   ApiKeyLimitError,
   createApiKey,
-  getAccount,
+  FREE_CREDITS,
   jobs,
   listApiKeys,
   MAX_API_KEYS,
+  PRO_CREDITS,
   revokeApiKey,
-  type Database,
 } from "@image-api/db";
 import type { Storage } from "@image-api/storage";
 import { desc, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { forbidCaching, requireOwnWebsite, requireSession, type Cookies } from "./auth/session.ts";
+import { refreshAccount } from "./billing/plans.ts";
+import type { BillingDependencies } from "./billing/routes.ts";
 import { ApiError } from "./errors.ts";
 import { presentJob } from "./jobs/present.ts";
 
@@ -20,24 +22,22 @@ const RECENT_JOBS = 20;
 
 const newKeySchema = z.object({ name: z.string().trim().min(1).max(50) });
 
-export interface DashboardDependencies {
-  db: Database;
+export interface DashboardDependencies extends BillingDependencies {
   storage: Storage;
-  webOrigin: string;
 }
 
 /** What signed-in people see and manage on the website. */
 export async function registerDashboard(
   app: FastifyInstance,
-  { db, storage, webOrigin, cookies }: DashboardDependencies & { cookies: Cookies },
+  { db, storage, billing, webOrigin, cookies }: DashboardDependencies & { cookies: Cookies },
 ) {
   app.addHook("onRequest", forbidCaching);
   app.addHook("onRequest", requireOwnWebsite(webOrigin));
   app.addHook("onRequest", requireSession(db, cookies));
 
-  app.get("/", async ({ accountId }) => {
+  app.get("/", async ({ accountId, log }) => {
     const [account, keys, recent] = await Promise.all([
-      getAccount(db, accountId),
+      refreshAccount(db, billing, accountId, log),
       listApiKeys(db, accountId),
       db
         .select()
@@ -49,6 +49,14 @@ export async function registerDashboard(
     return {
       name: account.name,
       credits: account.balance,
+      plan: {
+        name: account.plan ?? "free",
+        monthlyCredits: account.plan === "pro" ? PRO_CREDITS : FREE_CREDITS,
+        // When credits start fresh or, for a cancelled plan, when it ends.
+        renewsAt: account.plan === "pro" ? account.proUntil : startOfNextMonth(),
+        isEnding: account.proIsEnding,
+        canUpgrade: billing !== undefined && account.plan === "free",
+      },
       keys,
       jobs: await Promise.all(recent.map((job) => presentJob(job, storage))),
     };
@@ -78,4 +86,8 @@ export async function registerDashboard(
     }
     return reply.code(204).send();
   });
+}
+
+function startOfNextMonth(now = new Date()) {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
 }

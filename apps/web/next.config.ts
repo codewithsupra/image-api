@@ -12,7 +12,7 @@ const config: NextConfig = {
   // Sign-in and the dashboard reach the API through the website, so their cookies
   // belong to this address. Browsers block cookies from another one.
   rewrites: async () =>
-    ["auth", "dashboard"].flatMap((area) => [
+    ["auth", "billing", "dashboard"].flatMap((area) => [
       { source: `/api/${area}`, destination: `${apiUrl}/${area}` },
       { source: `/api/${area}/:path*`, destination: `${apiUrl}/${area}/:path*` },
     ]),

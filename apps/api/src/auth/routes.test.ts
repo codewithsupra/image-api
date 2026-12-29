@@ -1,7 +1,7 @@
 import { createHash, randomInt } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { accounts, sessions, SIGN_UP_CREDITS, signInWithGitHub } from "@image-api/db";
+import { accounts, sessions, FREE_CREDITS, signInWithGitHub } from "@image-api/db";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { connectServices } from "../../../../tests/services.ts";
@@ -87,7 +87,8 @@ test("a first sign-in creates an account with starting credits", async () => {
   expect(session).toMatchObject({ httpOnly: true, sameSite: "Lax", path: "/" });
   expect((await dashboard(session!.value)).json()).toEqual({
     name: user.login,
-    credits: SIGN_UP_CREDITS,
+    credits: FREE_CREDITS,
+    plan: expect.objectContaining({ name: "free", monthlyCredits: FREE_CREDITS }),
     keys: [],
     jobs: [],
   });
@@ -99,7 +100,7 @@ test("signing in again keeps the account, even after a change of username", asyn
   const { session } = await signIn({ ...user, login: "new-name" });
   expect((await dashboard(session!.value)).json()).toMatchObject({
     name: "new-name",
-    credits: SIGN_UP_CREDITS,
+    credits: FREE_CREDITS,
   });
   expect(await services.db.$count(accounts, eq(accounts.githubId, user.id))).toBe(1);
 });
@@ -110,7 +111,7 @@ test("10 first sign-ins at once give one account its credits once", async () => 
     Array.from({ length: 10 }, () => signInWithGitHub(services.db, user)),
   );
   expect(new Set(ids).size).toBe(1);
-  expect(await services.getBalance(ids[0])).toBe(SIGN_UP_CREDITS);
+  expect(await services.getBalance(ids[0])).toBe(FREE_CREDITS);
 });
 
 test("asks GitHub for no permissions", async () => {
