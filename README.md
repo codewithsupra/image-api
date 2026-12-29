@@ -2,6 +2,8 @@
 
 An API for resizing, compressing and converting images, with background processing and usage credits. Work in progress.
 
+**[Try it live](https://image-api-playground.vercel.app)**, no account needed. It runs on free hosting that sleeps when nobody is using it, so the first visit can take about a minute.
+
 ## Run it locally
 
 You need Node 24, pnpm and Docker.
@@ -114,6 +116,16 @@ Fetching an address chosen by a user is risky. The server can reach places outsi
 - **One answer for everything unreachable:** blocked, unknown and unresponsive addresses give the same error, so nobody can use it to map the internal network. The real reason is only logged.
 
 The download happens before the job is created, so a bad address costs nothing.
+
+## How it is hosted
+
+| Part                     | Where                                                        |
+| ------------------------ | ------------------------------------------------------------ |
+| Website                  | Vercel                                                       |
+| API and worker, Redis    | Render, described in `render.yaml` and built by `Dockerfile` |
+| Postgres and image files | Neon                                                         |
+
+The API and worker share a server with 512 MB of memory and a tenth of a processor. Bundling the code cut startup under those limits from over 75 seconds to about 10, and a lower AVIF effort setting made encoding about 20 times faster at the same file size. The API goes live only after CI passes.
 
 ## Checks
 
