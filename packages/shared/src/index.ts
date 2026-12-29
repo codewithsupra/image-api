@@ -9,3 +9,11 @@ export {
   transformOptionsSchema,
 } from "./transform.ts";
 export type { ImageFormat, TransformOptions } from "./transform.ts";
+export {
+  INPUT_RETENTION_MS,
+  LEASE_MS,
+  MAX_ATTEMPTS,
+  OUTPUT_RETENTION_MS,
+  RETRY_DELAYS_MS,
+} from "./jobs.ts";
+export { withTimeout } from "./timeout.ts";

@@ -1,4 +1,9 @@
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { z } from "zod";
 
@@ -19,6 +24,12 @@ export function createStorage(env: z.output<typeof storageEnvSchema>) {
     region: env.S3_REGION,
     credentials: { accessKeyId: env.S3_ACCESS_KEY_ID, secretAccessKey: env.S3_SECRET_ACCESS_KEY },
     forcePathStyle: true,
+    // Fail a stuck request well before the job's lease runs out.
+    requestHandler: {
+      connectionTimeout: 3_000,
+      requestTimeout: 10_000,
+      throwOnRequestTimeout: true,
+    },
     // Newer SDKs add checksums that some S3-compatible services don't accept.
     requestChecksumCalculation: "WHEN_REQUIRED",
     responseChecksumValidation: "WHEN_REQUIRED",
@@ -35,6 +46,11 @@ export function createStorage(env: z.output<typeof storageEnvSchema>) {
       const { Body } = await client.send(new GetObjectCommand({ Bucket, Key: key }));
       if (!Body) throw new Error(`Stored file ${key} has no content`);
       return Buffer.from(await Body.transformToByteArray());
+    },
+
+    /** Deleting a file that is already gone also succeeds. */
+    async delete(key: string): Promise<void> {
+      await client.send(new DeleteObjectCommand({ Bucket, Key: key }));
     },
 
     /** A temporary link that lets anyone holding it download this one file. */

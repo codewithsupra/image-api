@@ -1,7 +1,10 @@
 import { runMigrations } from "@image-api/db";
 import pg from "pg";
 
-/** Gives every test run a fresh, fully migrated database. */
+/**
+ * Builds a fresh, migrated template database. Each test file then copies it, so
+ * files can run at the same time without seeing each other's jobs.
+ */
 export default async function setup() {
   const { TEST_DATABASE_URL, TEST_REDIS_URL } = process.env;
   if (!TEST_DATABASE_URL || !TEST_REDIS_URL) {
@@ -18,9 +21,15 @@ export default async function setup() {
   const admin = new pg.Client({ connectionString: url.toString() });
   await admin.connect();
   try {
-    const database = admin.escapeIdentifier(name);
-    await admin.query(`drop database if exists ${database} with (force)`);
-    await admin.query(`create database ${database}`);
+    // Includes copies left behind by a test run that was interrupted.
+    const { rows } = await admin.query<{ datname: string }>(
+      "select datname from pg_database where datname = $1 or starts_with(datname, $1 || '_copy_')",
+      [name],
+    );
+    for (const { datname } of rows) {
+      await admin.query(`drop database ${admin.escapeIdentifier(datname)} with (force)`);
+    }
+    await admin.query(`create database ${admin.escapeIdentifier(name)}`);
   } finally {
     await admin.end();
   }

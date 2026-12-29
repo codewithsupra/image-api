@@ -1,10 +1,10 @@
 import { createDatabase } from "@image-api/db";
+import { createImageQueue } from "@image-api/queue";
 import { loadEnv } from "@image-api/shared";
 import { createStorage, storageEnvSchema } from "@image-api/storage";
 import { Redis } from "ioredis";
 import { z } from "zod";
 import { buildApp } from "./app.ts";
-import { createImageQueue } from "./queue.ts";
 
 const env = loadEnv(
   storageEnvSchema.extend({

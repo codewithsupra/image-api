@@ -1,16 +1,25 @@
 import { createDatabase } from "@image-api/db";
+import { createImageQueue } from "@image-api/queue";
 import { loadEnv } from "@image-api/shared";
 import { createStorage, storageEnvSchema } from "@image-api/storage";
 import { Redis } from "ioredis";
 import { pino } from "pino";
 import { z } from "zod";
+import { deleteExpiredFiles } from "./cleanup.ts";
+import { recoverJobs } from "./recover.ts";
+import { repeat } from "./repeat.ts";
 import { createImageWorker } from "./worker.ts";
+
+const RECOVERY_INTERVAL_MS = 10_000;
+const CLEANUP_INTERVAL_MS = 60 * 60 * 1_000;
 
 const env = loadEnv(
   storageEnvSchema.extend({
     DATABASE_URL: z.url(),
     REDIS_URL: z.url(),
     LOG_LEVEL: z.string().default("info"),
+    // Lets tests run a worker without sharing the development queue.
+    QUEUE_PREFIX: z.string().optional(),
   }),
 );
 const log = pino({ name: "worker", level: env.LOG_LEVEL });
@@ -18,20 +27,35 @@ const log = pino({ name: "worker", level: env.LOG_LEVEL });
 // BullMQ needs null here so the worker keeps waiting through Redis outages.
 const connection = new Redis(env.REDIS_URL, { maxRetriesPerRequest: null });
 connection.on("error", (err) => log.error({ err }, "redis connection error"));
-
 const { db, pool } = createDatabase(env.DATABASE_URL);
 pool.on("error", (err) => log.error({ err }, "postgres connection error"));
-const storage = createStorage(env);
 
-const worker = createImageWorker({ connection, db, storage });
-worker.on("completed", (job) => log.info({ jobId: job.data.jobId }, "job finished"));
+const queue = createImageQueue(connection, env.QUEUE_PREFIX);
+queue.on("error", (err) => log.error({ err }, "queue error"));
+const services = { db, queue, storage: createStorage(env), log };
+
+const worker = createImageWorker(services, connection, env.QUEUE_PREFIX);
 worker.on("error", (err) => log.error({ err }, "worker error"));
-worker.on("failed", (job, err) => log.error({ err, jobId: job?.data.jobId }, "job failed"));
+worker.on("failed", (job, err) => log.error({ err, ...job?.data }, "attempt crashed"));
+
+const stopRecovery = repeat(
+  () => recoverJobs(services),
+  RECOVERY_INTERVAL_MS,
+  (err) => log.error({ err }, "recovery check failed"),
+);
+const stopCleanup = repeat(
+  () => deleteExpiredFiles(services),
+  CLEANUP_INTERVAL_MS,
+  (err) => log.error({ err }, "file cleanup failed"),
+);
 
 async function shutdown() {
+  stopRecovery();
+  stopCleanup();
   await worker.close(); // Lets the active job finish first.
+  await queue.close();
   connection.disconnect();
-  storage.close();
+  services.storage.close();
   await pool.end();
 }
 process.once("SIGTERM", shutdown);

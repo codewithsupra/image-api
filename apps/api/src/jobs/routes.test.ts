@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { makeTestImage } from "@image-api/images/testing";
+import { createImageQueue } from "@image-api/queue";
+import { Redis } from "ioredis";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { connectServices, uploadForm } from "../../../../tests/services.ts";
 
@@ -28,7 +30,9 @@ test("accepts an image and queues a job for it", async () => {
     error: null,
     createdAt: expect.any(String),
   });
-  expect((await services.queue.getJob(job.id))?.data).toEqual({ jobId: job.id });
+  const queued = await services.queue.getJob(`${job.id}-1`);
+  expect(queued?.data).toEqual({ jobId: job.id, attempt: 1 });
+  expect((await services.getJob(job.id)).queuedAt).not.toBeNull();
   expect((await app.inject(`/v1/jobs/${job.id}`)).json()).toEqual(job);
 });
 
@@ -94,4 +98,47 @@ test("hides internal details when something breaks", async () => {
   expect(response.statusCode).toBe(500);
   expect(response.json().error.code).toBe("internal_error");
   expect(response.body).not.toContain("secret");
+});
+
+test("?wait=true returns 202 when the job is not ready in time", async () => {
+  const impatient = await services.buildApp({ maxWaitMs: 300 }); // No worker is running here.
+  const response = await impatient.inject({
+    method: "POST",
+    url: "/v1/jobs?wait=true",
+    payload: uploadForm(photo),
+  });
+  expect(response.statusCode).toBe(202);
+  expect(response.json().status).toBe("queued");
+});
+
+test("rejects an unknown wait value", async () => {
+  const response = await app.inject({
+    method: "POST",
+    url: "/v1/jobs?wait=yes",
+    payload: uploadForm(photo),
+  });
+  expect(response.statusCode).toBe(400);
+  expect(response.json().error.code).toBe("invalid_options");
+});
+
+test("still accepts images while Redis is down", async () => {
+  // Port 1 has nothing listening, so this behaves like an outage.
+  const redis = new Redis("redis://127.0.0.1:1", { maxRetriesPerRequest: 1 });
+  redis.on("error", () => {});
+  const queue = createImageQueue(redis);
+  queue.on("error", () => {});
+  const offline = await services.buildApp({ queue });
+
+  const response = await offline.inject({
+    method: "POST",
+    url: "/v1/jobs",
+    payload: uploadForm(photo),
+  });
+  redis.disconnect();
+  expect(response.statusCode).toBe(202);
+  // Saved but marked as not queued, which is what recovery looks for.
+  expect(await services.getJob(response.json().id)).toMatchObject({
+    status: "queued",
+    queuedAt: null,
+  });
 });

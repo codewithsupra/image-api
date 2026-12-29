@@ -1,4 +1,4 @@
-import type { HealthResponse, ServiceStatus } from "@image-api/shared";
+import { withTimeout, type HealthResponse, type ServiceStatus } from "@image-api/shared";
 import Fastify, { type FastifyServerOptions } from "fastify";
 import { registerErrorHandling } from "./errors.ts";
 import { registerJobRoutes, type JobDependencies } from "./jobs/routes.ts";
@@ -45,16 +45,4 @@ export async function buildApp({
   });
 
   return app;
-}
-
-async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error(`Timed out after ${ms}ms`)), ms);
-  });
-  try {
-    return await Promise.race([promise, timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
 }
