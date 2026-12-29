@@ -11,8 +11,16 @@ import { inspectImage } from "@image-api/images";
 import type { Storage } from "@image-api/storage";
 import type { FastifyBaseLogger } from "fastify";
 import { ApiError } from "../errors.ts";
+import type { Download } from "../remote/download.ts";
 import { hashUpload } from "./idempotency.ts";
 import type { Upload } from "./upload.ts";
+
+interface SubmitServices {
+  db: Database;
+  storage: Storage;
+  download: Download;
+  log: FastifyBaseLogger;
+}
 
 interface Submission {
   accountId: string;
@@ -20,15 +28,14 @@ interface Submission {
   idempotencyKey: string | null;
 }
 
-/** Stores the image, then saves and charges for its job. */
+/** Fetches the image if needed, stores it, then saves and charges for its job. */
 export async function submitJob(
-  { db, storage, log }: { db: Database; storage: Storage; log: FastifyBaseLogger },
+  { db, storage, download, log }: SubmitServices,
   { accountId, upload, idempotencyKey }: Submission,
 ): Promise<{ job: Job; created: boolean }> {
-  const image = await inspectImage(upload.file);
   const requestHash = idempotencyKey ? hashUpload(upload) : null;
 
-  // These two checks avoid storing files we don't need. createJob repeats both
+  // These two checks avoid downloading and storing files we don't need. createJob repeats both
   // safely, because another request may change the answer in the meantime.
   if (idempotencyKey) {
     const existing = await findJobByKey(db, accountId, idempotencyKey);
@@ -36,9 +43,13 @@ export async function submitJob(
   }
   if ((await getAccount(db, accountId)).balance <= 0) throw outOfCredits();
 
+  const { source } = upload;
+  const file = "url" in source ? await download(source.url) : source.file;
+  const image = await inspectImage(file);
+
   const id = randomUUID();
   const inputKey = `inputs/${id}.${image.format}`;
-  await storage.put(inputKey, upload.file, `image/${image.format}`);
+  await storage.put(inputKey, file, `image/${image.format}`);
 
   let kept = false;
   try {
@@ -50,7 +61,7 @@ export async function submitJob(
       options: upload.options,
       inputKey,
       inputFormat: image.format,
-      inputBytes: upload.file.length,
+      inputBytes: file.length,
       inputWidth: image.width,
       inputHeight: image.height,
     });

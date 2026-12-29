@@ -19,6 +19,7 @@ import pg from "pg";
 import { expect } from "vitest";
 import { pino } from "pino";
 import { buildApp, type AppDependencies } from "../apps/api/src/app.ts";
+import { createDownloader } from "../apps/api/src/remote/download.ts";
 
 /** Connects to the real test services, with a private database and queue. */
 export async function connectServices() {
@@ -81,6 +82,7 @@ export async function connectServices() {
         accountId,
         queue,
         storage,
+        download: createDownloader(),
         pingPostgres: () => pool.query("select 1"),
         pingRedis: () => redis.ping(),
         ...overrides,

@@ -6,6 +6,7 @@ import { and, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { ApiError } from "../errors.ts";
+import type { Download } from "../remote/download.ts";
 import { readIdempotencyKey } from "./idempotency.ts";
 import { presentJob } from "./present.ts";
 import { submitJob } from "./submit.ts";
@@ -22,12 +23,13 @@ export interface JobDependencies {
   accountId: string;
   queue: ImageQueue;
   storage: Storage;
+  download: Download;
   maxWaitMs?: number;
 }
 
 export function registerJobRoutes(
   app: FastifyInstance,
-  { db, accountId, queue, storage, maxWaitMs = DEFAULT_WAIT_MS }: JobDependencies,
+  { db, accountId, queue, storage, download, maxWaitMs = DEFAULT_WAIT_MS }: JobDependencies,
 ) {
   app.post("/v1/jobs", async (request, reply) => {
     const query = submitQuerySchema.safeParse(request.query);
@@ -37,7 +39,7 @@ export function registerJobRoutes(
     const idempotencyKey = readIdempotencyKey(request);
     const upload = await readUpload(request);
     const { job, created } = await submitJob(
-      { db, storage, log: request.log },
+      { db, storage, download, log: request.log },
       { accountId, upload, idempotencyKey },
     );
     if (!created) reply.header("Idempotent-Replayed", "true");

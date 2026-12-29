@@ -18,10 +18,10 @@ export function readIdempotencyKey(request: FastifyRequest): string | null {
 }
 
 /** Identifies a request's content, to spot a key reused for something else. */
-export function hashUpload({ file, options }: Upload): string {
-  return createHash("sha256")
-    .update(JSON.stringify(options))
-    .update("\n")
-    .update(file)
-    .digest("hex");
+export function hashUpload({ source, options }: Upload): string {
+  const hash = createHash("sha256").update(JSON.stringify(options)).update("\n");
+  // A remote image is identified by its address, so a resend needs no download.
+  return (
+    "url" in source ? hash.update("url\n").update(source.url) : hash.update(source.file)
+  ).digest("hex");
 }

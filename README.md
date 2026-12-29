@@ -25,6 +25,14 @@ curl -F file=@photo.jpg -F width=800 -F format=webp http://localhost:4000/v1/job
 curl http://localhost:4000/v1/jobs/<id>
 ```
 
+Or send its web address instead of a file:
+
+```sh
+curl http://localhost:4000/v1/jobs \
+  -H "Content-Type: application/json" \
+  -d '{ "url": "https://example.com/photo.jpg", "width": 800, "format": "webp" }'
+```
+
 When `status` is `completed`, `output.url` is a download link that works for 15 minutes. Check the job again for a fresh one.
 
 For small images, add `?wait=true` to get the finished job in one request. If it takes over 10 seconds, you get the usual `202` and can check back.
@@ -83,6 +91,18 @@ Every credit change is a row in `credit_entries`, which is only ever added to. E
 - **No double charges:** another unique constraint makes simultaneous requests with the same `Idempotency-Key` share one job.
 
 After every test file, the suite checks that all balances match the ledger and that each job cost exactly what it should.
+
+## How image addresses are fetched safely
+
+Fetching an address chosen by a user is risky. The server can reach places outsiders can't, such as its own Redis or the hosting provider's internal pages. This attack is called server-side request forgery (SSRF).
+
+- **Only public addresses:** the domain is looked up and every address it returns must be public. This checks the final numeric address, so disguises such as `http://2130706433` don't work.
+- **No second lookup:** the connection goes to exactly the addresses that were checked, so a domain can't pass the check and then switch to an internal one (DNS rebinding).
+- **Redirects get the full check again,** up to 3 of them.
+- **Limits:** only `http` and `https` on standard ports, 10 MB counted as it arrives, 10 seconds in total, and 5 downloads at a time.
+- **One answer for everything unreachable:** blocked, unknown and unresponsive addresses give the same error, so nobody can use it to map the internal network. The real reason is only logged.
+
+The download happens before the job is created, so a bad address costs nothing.
 
 ## Checks
 

@@ -5,6 +5,7 @@ import { createStorage, storageEnvSchema } from "@image-api/storage";
 import { Redis } from "ioredis";
 import { z } from "zod";
 import { buildApp } from "./app.ts";
+import { createDownloader } from "./remote/download.ts";
 
 const env = loadEnv(
   storageEnvSchema.extend({
@@ -25,6 +26,7 @@ const app = await buildApp({
   accountId: TEST_ACCOUNT_ID,
   queue,
   storage,
+  download: createDownloader(),
   pingPostgres: () => pool.query("select 1"),
   pingRedis: () => redis.ping(),
   logger: { level: env.LOG_LEVEL },

@@ -6,8 +6,8 @@ export class ApiError extends Error {
   readonly statusCode: number;
   readonly code: string;
 
-  constructor(statusCode: number, code: string, message: string) {
-    super(message);
+  constructor(statusCode: number, code: string, message: string, options?: ErrorOptions) {
+    super(message, options);
     this.statusCode = statusCode;
     this.code = code;
   }
@@ -24,6 +24,8 @@ const IMAGE_ERROR_STATUS: Record<ImageErrorCode, number> = {
 export function registerErrorHandling(app: FastifyInstance) {
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof ApiError) {
+      // The caller gets a general message, so keep the real reason in the logs.
+      if (error.cause) request.log.warn({ err: error }, "request refused");
       return reply.code(error.statusCode).send(body(error.code, error.message));
     }
     if (error instanceof ImageError) {
