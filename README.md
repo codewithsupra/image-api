@@ -135,5 +135,5 @@ pnpm typecheck
 pnpm test   # uses the real Postgres, Redis and storage from Docker
 pnpm build
 pnpm exec playwright install chromium   # once, before the browser tests
-pnpm test:browser   # tries the playground in a real browser at seven screen sizes
+pnpm test:browser   # tries the playground in a real browser at eight screen sizes
 ```

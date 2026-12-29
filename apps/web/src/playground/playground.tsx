@@ -1,49 +1,70 @@
 "use client";
 
 import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
-import { Compare } from "./compare.tsx";
+import { fetchJob } from "./api.ts";
+import { Alert, Arrival } from "./arrival.tsx";
 import { Controls } from "./controls.tsx";
 import { CurlCommand } from "./curl-command.tsx";
-import { DEFAULT_OPTIONS, describeChange, toCurl, type Options } from "./options.ts";
-import { Sizes, Steps } from "./results.tsx";
-import { loadSample, SAMPLES, type Sample } from "./samples.ts";
-import { usePlayground, type Run } from "./use-playground.ts";
+import {
+  DEFAULT_OPTIONS,
+  describeChange,
+  FORMAT_NAMES,
+  formatBytes,
+  nameType,
+  toCurl,
+  type Options,
+} from "./options.ts";
+import { Picture } from "./picture.tsx";
+import { currentStep, Progress, Waking } from "./progress.tsx";
+import { SAMPLES } from "./samples.ts";
+import type { Size } from "./scale.ts";
+import { Stamp } from "./stamp.tsx";
+import { usePlayground, type Result, type Run } from "./use-playground.ts";
 
 const GITHUB_URL = "https://github.com/codewithsupra/image-api";
+const LINK_FRESH_MS = 10 * 60_000;
 
 export function Playground({ apiUrl }: { apiUrl: string }) {
   const [options, setOptions] = useState<Options>(DEFAULT_OPTIONS);
   const [isDragging, setIsDragging] = useState(false);
+  const [size, setSize] = useState<Size | null>(null);
+  const [landedId, setLandedId] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const { source, run, isWaking, choose, convert, setRun } = usePlayground(apiUrl);
+  const picture = useRef<HTMLDivElement>(null);
+  const playground = usePlayground(apiUrl);
+  const { source, run, result, wakingSince } = playground;
 
   const isBusy = run.phase === "uploading" || run.phase === "working";
+  const isWaiting = isBusy && wakingSince !== null;
+  const error = run.phase === "error" ? run : null;
+  const hasLanded = !isBusy && result !== null && landedId === result.job.id;
+  // The last ink stays under the final picture while it lands, then goes.
+  const inks = isBusy ? (isWaiting ? 0 : currentStep(run) + 1) : result && !hasLanded ? 0 : null;
+
   const pickFile = () => fileInput.current?.click();
 
   function onFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = ""; // So choosing the same file again still counts.
-    if (file) choose(file, options);
+    if (file) playground.chooseFile(file, options);
   }
 
   function onDrop(event: DragEvent) {
     event.preventDefault();
     setIsDragging(false);
     const file = event.dataTransfer.files[0];
-    if (file) choose(file, options);
+    if (file) playground.chooseFile(file, options);
   }
 
-  async function chooseSample(sample: Sample) {
-    try {
-      choose(await loadSample(sample), options);
-    } catch {
-      setRun({ phase: "error", message: "The sample could not be loaded. Try another one." });
-    }
+  function convertAgain() {
+    const unloaded = !source?.file && SAMPLES.find((sample) => sample.file === source?.name);
+    if (unloaded) playground.chooseSample(unloaded, options);
+    else playground.convert(options);
   }
 
   return (
     <div
-      className="mx-auto flex min-h-dvh max-w-[110rem] flex-col px-4 sm:px-6 lg:h-dvh lg:min-h-[41rem] lg:px-8"
+      className="flex min-h-dvh flex-col side:min-h-[max(100dvh,41rem)]"
       onDragOver={(event) => {
         event.preventDefault();
         setIsDragging(true);
@@ -53,99 +74,120 @@ export function Playground({ apiUrl }: { apiUrl: string }) {
       }}
       onDrop={onDrop}
     >
-      <header className="flex h-14 shrink-0 items-center justify-between">
-        <span className="text-lg font-semibold">Image API</span>
-        <a href={GITHUB_URL} className="py-2 underline underline-offset-4 hover:decoration-2">
-          Code on GitHub
-        </a>
-      </header>
+      <main className="flex flex-1 flex-col side:grid side:grid-cols-[minmax(0,1fr)_var(--column)] side:grid-rows-[auto_minmax(0,1fr)]">
+        <header className="flex h-13 shrink-0 items-center justify-between px-4 text-[17px] mid:h-15 mid:px-6 side:col-start-2 side:h-auto side:px-6 side:pt-3">
+          <span className="font-bold">Image API</span>
+          <a href={GITHUB_URL} className="py-2.5 underline hover:decoration-2">
+            Code on GitHub
+          </a>
+        </header>
 
-      <main className="grid flex-1 gap-6 pb-6 lg:min-h-0 lg:grid-cols-[20rem_minmax(0,1fr)] lg:gap-8 xl:grid-cols-[23rem_minmax(0,1fr)] xl:gap-10">
-        {/* On phones this column splits, so the image comes before the settings. */}
-        <div className="contents lg:flex lg:min-h-0 lg:flex-col lg:gap-6">
-          <div className="order-1">
-            <h1 className="max-w-[22ch] text-3xl leading-[1.1] font-semibold tracking-tight text-balance sm:text-4xl lg:text-[2rem] xl:text-4xl">
-              Resize, compress and convert images with one API call
-            </h1>
-            <p className="mt-3 text-muted">
-              Try it with your own image or a sample. No account needed.
-            </p>
+        {/* Above the pictures on phones, and beside them on laptops. */}
+        {!source && (
+          <div className="px-4 pt-2 pb-4.5 mid:px-6 side:hidden">
+            <Introduction isWaking={wakingSince !== null} />
           </div>
+        )}
 
-          <form
-            className="order-3 flex flex-col gap-5"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (source) void convert(source.file, options);
-              else pickFile();
-            }}
-          >
-            <Controls options={options} onChange={setOptions} />
-            <button
-              type="submit"
-              disabled={isBusy}
-              className="h-12 cursor-pointer rounded-lg bg-wheat text-lg font-semibold hover:bg-wheat-deep disabled:cursor-default disabled:bg-mist disabled:text-muted"
-            >
-              {isBusy ? "Converting" : source ? "Convert again" : "Choose an image"}
-            </button>
-          </form>
-        </div>
-
-        <div className="order-2 flex min-w-0 flex-col gap-4 lg:min-h-0">
-          <section
-            aria-label="Image"
-            className={`relative flex flex-1 flex-col rounded-xl bg-mist outline-offset-[-3px] lg:min-h-0 ${isDragging ? "outline-3 outline-wheat-deep outline-dashed" : ""}`}
-          >
-            {source ? (
-              <div className="flex flex-col gap-3 p-3 sm:p-4 lg:min-h-0 lg:flex-1 lg:flex-row">
-                <div className="h-[62vw] max-h-[60vh] lg:h-auto lg:max-h-none lg:min-w-0 lg:flex-1">
-                  <Compare
-                    before={source.previewUrl}
-                    after={run.phase === "done" ? (run.job.output?.url ?? null) : null}
-                    ratio={run.phase === "done" ? run.job.input.width / run.job.input.height : null}
-                    isBusy={isBusy}
-                  />
-                </div>
-                {/* Beside the image on laptops, where height is scarce. */}
-                <div className="grid grid-cols-4 gap-2 sm:flex lg:flex-col">
-                  {SAMPLES.map((sample) => (
-                    <button
-                      key={sample.file}
-                      type="button"
-                      onClick={() => chooseSample(sample)}
-                      aria-label={`Try the sample ${sample.name}`}
-                      title={sample.name}
-                      className="h-11 cursor-pointer overflow-hidden rounded-sm hover:opacity-80 sm:w-16"
-                    >
-                      <img src={sample.thumb} alt="" className="size-full object-cover" />
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={pickFile}
-                    title="Choose another image"
-                    aria-label="Choose another image"
-                    className="flex h-11 cursor-pointer items-center justify-center rounded-sm border-2 border-ink hover:bg-white sm:w-16"
-                  >
-                    <svg viewBox="0 0 24 24" className="size-5" fill="none" aria-hidden="true">
-                      <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.25" />
-                    </svg>
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <EmptyStage onPick={pickFile} onSample={chooseSample} />
-            )}
-          </section>
-
-          <Status run={run} isWaking={isWaking} />
-          {run.phase === "done" && (
-            <Sizes key={run.job.id} job={run.job} apiUrl={apiUrl} finishedAt={run.finishedAt} />
+        <section
+          aria-label="Image"
+          className="min-w-0 side:col-start-1 side:row-span-2 side:row-start-1"
+        >
+          {source ? (
+            <Picture
+              ref={picture}
+              original={source.previewUrl}
+              result={hasLanded ? (result.job.output?.url ?? null) : null}
+              size={size}
+              onSize={setSize}
+              inks={inks}
+              isWaiting={isWaiting}
+            />
+          ) : (
+            <Arrival
+              error={error?.message ?? null}
+              onSample={(sample) => {
+                setSize({ width: sample.width, height: sample.height });
+                playground.chooseSample(sample, options);
+              }}
+            />
           )}
-          <CurlCommand command={toCurl(apiUrl, source?.file.name ?? "photo.jpg", options)} />
+        </section>
+
+        <div className="flex flex-1 flex-col gap-3 px-4 pt-3.5 pb-3 mid:grid mid:flex-none mid:grid-cols-[minmax(0,1fr)_18.75rem] mid:gap-7 mid:px-6 mid:pb-6 side:col-start-2 side:px-6 side:pt-2 side:pb-5">
+          {source ? (
+            <div className="flex min-w-0 flex-col side:pt-1">
+              <h1 className="sr-only text-[28px] leading-8 font-semibold tracking-[-0.01em] text-balance side:not-sr-only side:mb-4.5">
+                The same picture in a smaller file, with one API call
+              </h1>
+              <Original
+                bytes={source.bytes}
+                type={nameType(source.mime)}
+                size={result?.job.input ?? size}
+              />
+              <div className="mt-2.5 min-h-24 mid:min-h-37.5 side:mt-3.5 side:min-h-[143px]">
+                {isWaiting ? (
+                  <Waking since={wakingSince} />
+                ) : isBusy ? (
+                  <Progress run={run} options={options} />
+                ) : error && !(error.isLimit && result) ? (
+                  <Alert message={error.message} />
+                ) : (
+                  result && (
+                    <Stamp
+                      result={result}
+                      picture={picture}
+                      hasLanded={hasLanded}
+                      onLanded={() => setLandedId(result.job.id)}
+                    />
+                  )
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="hidden side:block side:pt-3">
+              <Introduction isWaking={wakingSince !== null} />
+            </div>
+          )}
+
+          <div
+            className={`mt-auto flex flex-col gap-3 mid:mt-0 side:mt-auto side:gap-3.5 ${source ? "" : "mid:col-span-2"}`}
+          >
+            {error && !source && (
+              <div className="side:hidden">
+                <Alert message={error.message} />
+              </div>
+            )}
+            {error?.isLimit && result ? (
+              <p
+                role="alert"
+                className="flex min-h-24.5 items-center border-2 border-ink bg-white px-4.5 text-lg leading-6 font-semibold"
+              >
+                {error.message}
+              </p>
+            ) : (
+              <Controls options={options} isLocked={isBusy} onChange={setOptions} />
+            )}
+            <Actions
+              hasSource={source !== null}
+              isBusy={isBusy}
+              isWaiting={isWaiting}
+              result={isBusy ? null : result}
+              isChanged={result !== null && !isSame(result.options, options)}
+              apiUrl={apiUrl}
+              onPick={pickFile}
+              onConvert={convertAgain}
+              onReset={playground.reset}
+            />
+          </div>
         </div>
       </main>
 
+      <CurlCommand command={toCurl(apiUrl, source?.name ?? "photo.jpg", options)} />
+
+      <p className="sr-only" aria-live="polite">
+        {announce(run, result)}
+      </p>
       <input
         ref={fileInput}
         type="file"
@@ -155,79 +197,153 @@ export function Playground({ apiUrl }: { apiUrl: string }) {
         tabIndex={-1}
         className="sr-only"
       />
+      {isDragging && <DropHere options={options} />}
     </div>
   );
 }
 
-function EmptyStage(props: { onPick: () => void; onSample: (sample: Sample) => void }) {
+function Introduction({ isWaking }: { isWaking: boolean }) {
   return (
-    <div className="flex flex-1 flex-col justify-center gap-6 p-4 sm:p-6 lg:p-8">
-      <p className="text-center text-xl">
-        <span className="hidden lg:inline">Drop an image anywhere, or </span>
-        <button
-          type="button"
-          onClick={props.onPick}
-          className="cursor-pointer font-semibold underline underline-offset-4 hover:decoration-2"
-        >
-          <span className="lg:hidden">Choose an image</span>
-          <span className="hidden lg:inline">choose one</span>
-        </button>
-        <span className="lg:hidden"> or try a sample</span>
+    <>
+      <h1 className="text-4xl leading-[1.06] font-semibold tracking-[-0.025em] text-balance side:text-[46px]">
+        The same picture in a smaller file, with one API call
+      </h1>
+      <p className="mt-3 text-[17px] leading-[23px] side:mt-4.5 side:text-lg side:leading-[25px]">
+        Tap a sample to convert it. No account needed. The bigger the picture, the bigger its file.
       </p>
-      <ul className="mx-auto grid w-full max-w-4xl grid-cols-3 gap-3 sm:gap-4">
-        {SAMPLES.map((sample) => (
-          <li key={sample.file}>
+      {isWaking && (
+        <p role="status" className="mt-3 font-semibold">
+          The server is waking up, which takes about a minute. You can already choose an image.
+        </p>
+      )}
+    </>
+  );
+}
+
+function Original(props: { bytes: number; type: string; size: Size | null }) {
+  return (
+    <div className="flex items-end justify-between gap-2">
+      <p className="text-(length:--figure) leading-[0.83] font-semibold tracking-[-0.045em] whitespace-nowrap">
+        {formatBytes(props.bytes)}
+      </p>
+      <p className="text-right text-[15px] leading-5 whitespace-nowrap">
+        Original
+        <br />
+        {props.size && `${props.size.width} × ${props.size.height}`}
+        <br />
+        {props.type}
+      </p>
+    </div>
+  );
+}
+
+interface ActionsProps {
+  hasSource: boolean;
+  isBusy: boolean;
+  isWaiting: boolean;
+  result: Result | null;
+  isChanged: boolean;
+  apiUrl: string;
+  onPick: () => void;
+  onConvert: () => void;
+  onReset: () => void;
+}
+
+const MAIN = "bg-red text-white hover:bg-red-deep";
+const SECOND = "border-2 border-ink hover:bg-white";
+
+function Actions(props: ActionsProps) {
+  const { hasSource, isBusy, isWaiting, result, isChanged } = props;
+  const button = "h-11.5 flex-1 cursor-pointer px-2";
+  if (!hasSource) {
+    return (
+      <button
+        type="button"
+        onClick={props.onPick}
+        className={`h-11.5 w-full cursor-pointer text-[17px] font-semibold ${MAIN}`}
+      >
+        Choose an image
+      </button>
+    );
+  }
+
+  /** Links last 15 minutes, so a page left open needs a new one. */
+  async function download({ job, finishedAt }: Result) {
+    let url = job.output?.url;
+    if (Date.now() - finishedAt > LINK_FRESH_MS) {
+      url = (await fetchJob(props.apiUrl, job.id).catch(() => null))?.output?.url ?? url;
+    }
+    if (url) window.location.assign(url);
+  }
+
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 font-semibold whitespace-nowrap">
+      {isBusy ? (
+        <button type="button" disabled className="h-11.5 flex-1 bg-white px-2 text-soft">
+          {isWaiting ? "Waiting for the server" : "Converting"}
+        </button>
+      ) : (
+        <>
+          {result && (
             <button
               type="button"
-              onClick={() => props.onSample(sample)}
-              className="group block w-full cursor-pointer text-left"
+              onClick={() => download(result)}
+              className={`${button} ${isChanged ? SECOND : MAIN}`}
             >
-              <img
-                src={sample.thumb}
-                alt=""
-                className="aspect-4/3 w-full rounded-sm object-cover transition-transform duration-200 group-hover:-translate-y-1"
-              />
-              <span className="mt-2 block text-sm leading-snug sm:text-base">{sample.name}</span>
-              <span className="block text-sm text-muted">{sample.type}</span>
+              Download
             </button>
-          </li>
-        ))}
-      </ul>
+          )}
+          {/* Once the settings change, converting is the next thing to do. */}
+          <button
+            type="button"
+            onClick={props.onConvert}
+            className={`${button} ${isChanged || !result ? MAIN : SECOND}`}
+          >
+            {isChanged ? "Convert" : "Convert again"}
+          </button>
+        </>
+      )}
+      <button
+        type="button"
+        onClick={props.onReset}
+        className="h-11 basis-full cursor-pointer underline underline-offset-3 hover:decoration-2 side:basis-auto side:pl-1.5"
+      >
+        Choose another image
+      </button>
     </div>
   );
 }
 
-function Status({ run, isWaking }: { run: Run; isWaking: boolean }) {
+function DropHere({ options }: { options: Options }) {
   return (
-    <div>
-      {isWaking && (
-        <p role="status" className="mb-3 rounded-lg bg-mist px-4 py-3">
-          <strong className="font-semibold">Waking up the server.</strong> It sleeps when nobody is
-          using it, and takes about a minute to start.{" "}
-          {run.phase === "uploading" && "Your image will be converted as soon as it is ready."}
+    <div className="pointer-events-none fixed inset-0 z-30 bg-white p-4">
+      <div className="flex h-full flex-col items-center justify-center gap-3.5 border-5 border-dashed border-ink p-5 text-center text-xl leading-7">
+        <p className="text-[42px] leading-none font-semibold tracking-[-0.03em] side:text-[84px]">
+          Drop to convert
         </p>
-      )}
-      {run.phase === "error" ? (
-        <p role="alert" className="rounded-lg border-2 border-alarm px-4 py-3 text-alarm">
-          {run.message}
+        <p>
+          It becomes a {FORMAT_NAMES[options.format]}, up to {options.width} px wide.
+          <br />
+          JPEG, PNG, WebP or AVIF, up to 5&nbsp;MB.
         </p>
-      ) : (
-        <Steps run={run} />
-      )}
-      <p className="sr-only" aria-live="polite">
-        {announce(run)}
-      </p>
+      </div>
     </div>
   );
 }
 
-function announce(run: Run): string {
+function isSame(a: Options, b: Options): boolean {
+  return (
+    a.format === b.format && a.width === b.width && (a.format === "png" || a.quality === b.quality)
+  );
+}
+
+function announce(run: Run, result: Result | null): string {
   if (run.phase === "uploading") return "Uploading";
   if (run.phase === "working") {
     return run.job.status === "queued" ? "Waiting in the queue" : "Processing";
   }
-  if (run.phase === "done" && run.job.output) {
-    return `Done. ${describeChange(run.job.input.bytes, run.job.output.bytes)}.`;
+  if (run.phase === "done" && result?.job.output) {
+    return `Done. ${describeChange(result.job.input.bytes, result.job.output.bytes)}.`;
   }
   return "";
 }

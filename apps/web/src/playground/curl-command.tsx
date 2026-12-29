@@ -17,23 +17,23 @@ export function CurlCommand({ command }: { command: string }) {
   }
 
   return (
-    <section aria-label="API command">
-      <h2 className="mb-1.5 font-medium">Do the same from your code</h2>
-      <div className="flex items-stretch overflow-hidden rounded-lg bg-ink text-white">
-        <code
-          tabIndex={0}
-          className="min-w-0 flex-1 px-4 py-3 font-mono text-sm leading-relaxed wrap-break-word focus-visible:-outline-offset-4 focus-visible:outline-wheat"
-        >
-          {command}
-        </code>
-        <button
-          type="button"
-          onClick={copy}
-          className="w-20 shrink-0 cursor-pointer border-l border-white/20 font-medium hover:bg-white/10 focus-visible:-outline-offset-4 focus-visible:outline-wheat"
-        >
-          {isCopied ? "Copied" : "Copy"}
-        </button>
-      </div>
+    <section
+      aria-label="Do the same from your code"
+      className="flex min-h-15 items-center justify-between gap-3.5 bg-ink px-4 py-3 text-white side:gap-5 side:px-5 side:py-2"
+    >
+      <code
+        tabIndex={0}
+        className="min-w-0 text-[12.5px] leading-[17px] wrap-anywhere focus-visible:outline-white mid:text-sm side:text-[13.5px]"
+      >
+        {command}
+      </code>
+      <button
+        type="button"
+        onClick={copy}
+        className="h-11 w-19 shrink-0 cursor-pointer bg-white font-semibold text-ink hover:bg-mount focus-visible:outline-white side:w-23"
+      >
+        {isCopied ? "Copied" : "Copy"}
+      </button>
     </section>
   );
 }

@@ -28,5 +28,6 @@ test.each([
 test("describes the change honestly, including when the file grew", () => {
   expect(describeChange(1000, 70)).toBe("93% smaller");
   expect(describeChange(1000, 1200)).toBe("20% larger");
+  expect(describeChange(1000, 3_880)).toBe("3.9 times the size");
   expect(describeChange(1000, 1001)).toBe("About the same size");
 });

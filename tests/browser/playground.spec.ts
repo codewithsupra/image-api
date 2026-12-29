@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const slider = (page: Page) => page.getByRole("slider", { name: "Compare original and result" });
 const sample = (page: Page) => page.getByRole("button", { name: "The Great Wave" });
@@ -14,8 +14,10 @@ async function fakeApi(page: Page, jobs: { status: number; json: object }[]) {
   );
 }
 
-const input = { format: "png", bytes: 3_800_000, width: 1500, height: 1008 };
-const job = (status: string) => ({
+const stamp = (page: Page) => page.getByAltText("The result, drawn to scale");
+
+const input = { format: "png", bytes: 3_650_757, width: 1500, height: 1008 };
+const job = (status: string, bytes = 207_002, format = "webp") => ({
   status: status === "queued" ? 202 : 200,
   json: {
     id: "00000000-0000-4000-8000-00000000000a",
@@ -24,8 +26,8 @@ const job = (status: string) => ({
     output:
       status === "completed"
         ? {
-            format: "webp",
-            bytes: 207_000,
+            format,
+            bytes,
             width: 1200,
             height: 806,
             url: "http://localhost:3000/samples/great-wave.png",
@@ -57,8 +59,7 @@ test.describe("with the real API", () => {
     await page.getByLabel("Width").selectOption("400");
     await page.getByLabel("Image file").setInputFiles("apps/web/public/samples/space-station.jpg");
     await expect(slider(page)).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByText(/^400 × \d+$/)).toBeVisible();
-    await expect(page.getByText(/KB AVIF$/)).toBeVisible();
+    await expect(page.getByText(/Result, 400 × \d+ AVIF/)).toBeVisible();
     await expect(page.locator("code")).toContainText(
       "-F file=@space-station.jpg -F width=400 -F format=avif -F quality=50",
     );
@@ -70,6 +71,7 @@ for (const [name, width, height] of [
   ["phone", 390, 844],
   ["tablet", 768, 1024],
   ["small laptop", 1024, 768],
+  ["short laptop", 1280, 657],
   ["common laptop", 1366, 657],
   ["large laptop", 1440, 900],
   ["desktop", 1920, 1080],
@@ -114,7 +116,7 @@ test("shows each step as the API reports it", async ({ page }) => {
   const announcement = page.locator("[aria-live=polite]");
   await expect(announcement).toHaveText("Waiting in the queue");
   await expect(announcement).toHaveText("Processing");
-  await expect(announcement).toHaveText("Done. 95% smaller.");
+  await expect(announcement).toHaveText("Done. 94% smaller.");
 });
 
 test("explains the hourly limit and the daily limit", async ({ page }) => {
@@ -153,9 +155,83 @@ test("waits for a sleeping server, then carries on by itself", async ({ page }) 
   );
   await page.goto("/");
   await sample(page).click();
-  await expect(page.getByText("Waking up the server.")).toBeVisible();
+  await expect(page.getByText("Waking up the server")).toBeVisible();
   await expect(slider(page)).toBeHidden();
   isAsleep = false;
   await expect(slider(page)).toBeVisible();
-  await expect(page.getByText("Waking up the server.")).toBeHidden();
+  await expect(page.getByText("Waking up the server")).toBeHidden();
+});
+
+const areaOf = async (locator: Locator) => {
+  const { width, height } = (await locator.boundingBox())!;
+  return width * height;
+};
+
+test("shrinks the finished picture to a stamp that matches its file size", async ({ page }) => {
+  await fakeApi(page, [job("completed")]);
+  await page.setViewportSize({ width: 1366, height: 657 });
+  await page.goto("/");
+  await sample(page).click();
+  const picture = page.getByTestId("picture");
+  await expect(stamp(page)).toBeVisible();
+  expect((await areaOf(stamp(page))) / (await areaOf(picture))).toBeGreaterThan(0.9);
+  await expect(slider(page)).toBeHidden();
+
+  await expect(slider(page)).toBeVisible();
+  const share = (await areaOf(stamp(page))) / (await areaOf(picture));
+  expect(share).toBeCloseTo(207_002 / 3_650_757, 2);
+});
+
+test("skips the shrinking when the visitor prefers less motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await fakeApi(page, [job("completed")]);
+  await page.goto("/");
+  await sample(page).click();
+  await expect(slider(page)).toBeVisible();
+  expect(await areaOf(stamp(page))).toBeLessThan((await areaOf(page.getByTestId("picture"))) * 0.1);
+});
+
+test("prints one more ink at each step", async ({ page }) => {
+  await fakeApi(page, [job("queued"), job("queued"), job("queued"), job("processing")]);
+  await page.goto("/");
+  await sample(page).click();
+  const ink = (name: string) => page.locator(`[data-ink=${name}]`);
+  await expect(ink("magenta")).toHaveCSS("opacity", "1");
+  await expect(ink("yellow")).toHaveCSS("opacity", "0");
+  await expect(ink("yellow")).toHaveCSS("opacity", "1");
+  const colours = await ink("cyan").evaluate((canvas: HTMLCanvasElement) => {
+    const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+    return new Set(data).size;
+  });
+  expect(colours).toBeGreaterThan(50); // The picture, not an empty canvas.
+});
+
+test("says so when the result is larger", async ({ page }) => {
+  await fakeApi(page, [job("completed", 9_000_000, "png")]);
+  await page.goto("/");
+  await sample(page).click();
+  await expect(page.getByText("2.5 times the size", { exact: true })).toBeVisible();
+  await expect(page.getByText("Photos grow as PNG. Try WebP or AVIF.")).toBeVisible();
+});
+
+test("keeps the last result when the hourly limit is reached", async ({ page }) => {
+  const limit = "You have used your 10 images for this hour. Try again in 12 minutes.";
+  await fakeApi(page, [job("completed"), failure(429, "rate_limited", limit)]);
+  await page.goto("/");
+  await sample(page).click();
+  await expect(slider(page)).toBeVisible();
+  await page.getByText("JPEG", { exact: true }).click();
+  await page.getByRole("button", { name: "Convert", exact: true }).click();
+  await expect(page.locator("main").getByRole("alert")).toHaveText(limit);
+  await expect(slider(page)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Download" })).toBeVisible();
+});
+
+test("goes back to the samples", async ({ page }) => {
+  await fakeApi(page, [job("processing")]);
+  await page.goto("/");
+  await sample(page).click();
+  await page.getByRole("button", { name: "Choose another image" }).click();
+  await expect(sample(page)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Choose an image" })).toBeVisible();
 });

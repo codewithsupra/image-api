@@ -11,18 +11,30 @@ import {
   type Job,
 } from "./api.ts";
 import type { Options } from "./options.ts";
+import { loadSample, type Sample } from "./samples.ts";
 
 export interface Source {
-  file: File;
+  name: string;
+  mime: string;
+  bytes: number;
   previewUrl: string;
+  /** Missing while a sample is still being downloaded. */
+  file: File | null;
 }
 
 export type Run =
   | { phase: "idle" }
-  | { phase: "uploading" }
-  | { phase: "working"; job: Job }
-  | { phase: "done"; job: Job; seconds: number; finishedAt: number }
-  | { phase: "error"; message: string };
+  | { phase: "uploading"; startedAt: number }
+  | { phase: "working"; job: Job; startedAt: number }
+  | { phase: "done" }
+  | { phase: "error"; message: string; isLimit: boolean };
+
+export interface Result {
+  job: Job;
+  options: Options;
+  seconds: number;
+  finishedAt: number;
+}
 
 const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp", "image/avif"];
 const WAKING_AFTER_MS = 1_500;
@@ -30,17 +42,20 @@ const WAKING_AFTER_MS = 1_500;
 export function usePlayground(apiUrl: string) {
   const [source, setSource] = useState<Source | null>(null);
   const [run, setRun] = useState<Run>({ phase: "idle" });
-  const [isWaking, setIsWaking] = useState(false);
+  /** The latest result for this source. It survives a later attempt that fails. */
+  const [result, setResult] = useState<Result | null>(null);
+  const [wakingSince, setWakingSince] = useState<number | null>(null);
   const awake = useRef<Promise<void> | null>(null);
   const currentRun = useRef<AbortController | null>(null);
 
   /** Starts waking the server, or joins the attempt already under way. */
   const wake = useCallback(() => {
     if (awake.current) return awake.current;
-    const slow = setTimeout(() => setIsWaking(true), WAKING_AFTER_MS);
+    const since = performance.now();
+    const slow = setTimeout(() => setWakingSince(since), WAKING_AFTER_MS);
     const attempt = waitUntilAwake(apiUrl, new AbortController().signal).finally(() => {
       clearTimeout(slow);
-      setIsWaking(false);
+      setWakingSince(null);
     });
     awake.current = attempt;
     attempt.catch(() => (awake.current = null)); // Let the next try start again.
@@ -53,62 +68,113 @@ export function usePlayground(apiUrl: string) {
     return () => currentRun.current?.abort();
   }, [wake]);
 
-  const convert = useCallback(
-    async (file: File, options: Options) => {
+  // Free the memory of a preview once it is no longer shown.
+  const previewUrl = source?.previewUrl;
+  useEffect(() => {
+    if (previewUrl?.startsWith("blob:")) return () => URL.revokeObjectURL(previewUrl);
+  }, [previewUrl]);
+
+  /** Runs one conversion from start to end. Starting another one cancels it. */
+  const start = useCallback(
+    async (getFile: (signal: AbortSignal) => File | Promise<File>, options: Options) => {
       currentRun.current?.abort();
       const { signal } = (currentRun.current = new AbortController());
       const update = (next: Run) => {
         if (!signal.aborted) setRun(next);
       };
 
-      update({ phase: "uploading" });
+      update({ phase: "uploading", startedAt: performance.now() });
       try {
+        const file = await getFile(signal);
         await wake();
+        signal.throwIfAborted();
         const startedAt = performance.now();
+        update({ phase: "uploading", startedAt });
         const job = await submitJob(apiUrl, file, options, signal);
         await followJob(
           apiUrl,
           job,
           (latest) => {
+            if (signal.aborted) return;
             if (latest.status === "completed") {
               const seconds = (performance.now() - startedAt) / 1_000;
-              update({ phase: "done", job: latest, seconds, finishedAt: Date.now() });
+              setResult({ job: latest, options, seconds, finishedAt: Date.now() });
+              update({ phase: "done" });
             } else if (latest.status === "failed") {
-              update({ phase: "error", message: describeError(latest.error) });
+              update({ phase: "error", message: describeError(latest.error), isLimit: false });
             } else {
-              update({ phase: "working", job: latest });
+              update({ phase: "working", job: latest, startedAt });
             }
           },
           signal,
         );
       } catch (error) {
+        const isKnown = error instanceof PlaygroundError;
         update({
           phase: "error",
-          message: error instanceof PlaygroundError ? error.message : describeError(),
+          message: isKnown ? error.message : describeError(),
+          isLimit: isKnown && error.isLimit,
         });
       }
     },
     [apiUrl, wake],
   );
 
-  const choose = useCallback(
+  const chooseFile = useCallback(
     (file: File, options: Options) => {
-      currentRun.current?.abort();
       const problem = findProblem(file);
       if (problem) {
-        setRun({ phase: "error", message: problem });
+        currentRun.current?.abort();
+        setRun({ phase: "error", message: problem, isLimit: false });
         return;
       }
-      setSource((previous) => {
-        if (previous) URL.revokeObjectURL(previous.previewUrl);
-        return { file, previewUrl: URL.createObjectURL(file) };
-      });
-      void convert(file, options);
+      setResult(null);
+      setSource(toSource(file));
+      void start(() => file, options);
     },
-    [convert],
+    [start],
   );
 
-  return { source, run, isWaking, choose, convert, setRun };
+  const chooseSample = useCallback(
+    (sample: Sample, options: Options) => {
+      setResult(null);
+      // Show the picture at once. The real file can take a while on a phone.
+      const { file: name, mime, bytes, preview } = sample;
+      setSource({ name, mime, bytes, previewUrl: preview, file: null });
+      void start(async (signal) => {
+        const file = await loadSample(sample, signal).catch(() => {
+          signal.throwIfAborted();
+          throw new PlaygroundError("The sample could not be loaded. Try another one.");
+        });
+        signal.throwIfAborted();
+        setSource(toSource(file));
+        return file;
+      }, options);
+    },
+    [start],
+  );
+
+  const convert = useCallback(
+    (options: Options) => {
+      const file = source?.file;
+      if (file) void start(() => file, options);
+    },
+    [source, start],
+  );
+
+  const reset = useCallback(() => {
+    currentRun.current?.abort();
+    setSource(null);
+    setResult(null);
+    setRun({ phase: "idle" });
+  }, []);
+
+  return { source, run, result, wakingSince, chooseFile, chooseSample, convert, reset };
+}
+
+function toSource(file: File): Source {
+  const { name, size, type } = file;
+  return { name, mime: type, bytes: size, previewUrl: URL.createObjectURL(file), file };
 }
 
 /** Catches obvious problems before spending one of the visitor's images. */

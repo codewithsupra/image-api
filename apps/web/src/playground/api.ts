@@ -17,7 +17,15 @@ export interface Job {
 }
 
 /** A problem with a message written for the visitor. */
-export class PlaygroundError extends Error {}
+export class PlaygroundError extends Error {
+  /** True when trying again won't help until the allowance refills. */
+  readonly isLimit: boolean;
+
+  constructor(message: string, code?: string) {
+    super(message);
+    this.isLimit = code === "rate_limited" || code === "insufficient_credits";
+  }
+}
 
 /** Checks often at first, then less, to go easy on a small server. */
 const FIRST_POLL_MS = 300;
@@ -107,7 +115,7 @@ export async function followJob(
 async function readJob(response: Response): Promise<Job> {
   const body = await response.json().catch(() => null);
   if (response.ok && body) return body as Job;
-  throw new PlaygroundError(describeError(body?.error));
+  throw new PlaygroundError(describeError(body?.error), body?.error?.code);
 }
 
 export function describeError(error?: { code: string; message: string } | null): string {

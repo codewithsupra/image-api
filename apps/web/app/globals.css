@@ -1,38 +1,114 @@
 @import "tailwindcss";
 
+/* The image sits beside the controls from "side" up, and above them below it. */
+@custom-variant mid (@media (width >= 700px) and (width < 1000px));
+@custom-variant side (@media (width >= 1000px));
+@custom-variant tall (@media (width >= 1000px) and (height >= 850px));
+
 @theme {
   --font-sans: var(--font-familjen), system-ui, sans-serif;
+  --font-mono: var(--font-dm-mono), ui-monospace, monospace;
 
-  --color-ink: #0f2744; /* Prussian blue */
-  --color-muted: #51657c;
-  --color-line: #d3dde5;
-  --color-mist: #edf3f6; /* The image area */
-  --color-wheat: #f5bd2b; /* The one accent */
-  --color-wheat-deep: #e5a90c;
-  --color-alarm: #a8261c;
+  --color-mount: #e3e6e4; /* Neutral, so it doesn't change how a photo's colours look */
+  --color-ink: #101512;
+  --color-soft: #46504a;
+  --color-dash: #6b746f;
+  --color-red: #c4161c; /* The main button, and errors */
+  --color-red-deep: #a30f15;
+  --color-focus: #1457d9;
+
+  /* The four printing inks, one for each step of a job */
+  --color-cyan: #009fe3;
+  --color-magenta: #e5007e;
+  --color-yellow: #ffed00;
+}
+
+:root {
+  --column: 27.5rem;
+  --stage-height: 330px; /* The tallest a picture gets above the controls */
+  --figure: min(4.5rem, 19vw); /* The original's file size, in type */
+  --figure-result: 2.5rem; /* The largest the result's file size gets */
+}
+@media (width >= 700px) {
+  :root {
+    --stage-height: 600px;
+    --figure: 6rem;
+    --figure-result: 3.125rem;
+  }
+}
+@media (width >= 1000px) {
+  :root {
+    --stage-height: 100cqh;
+    --figure: 6.125rem;
+    --figure-result: 3rem;
+  }
+}
+@media (width >= 1300px) and (height < 850px) {
+  :root {
+    --column: 29.875rem;
+    --figure: 7rem;
+    --figure-result: 3.75rem;
+  }
+}
+@media (width >= 1800px) {
+  :root {
+    --column: 32.5rem;
+    --figure: 7rem;
+    --figure-result: 3.75rem;
+  }
 }
 
 :focus-visible {
-  outline: 3px solid var(--color-ink);
+  outline: 3px solid var(--color-focus);
   outline-offset: 2px;
 }
 
-/* The slider is an invisible range input over the image; the seam shows focus. */
+/* The picture is measured against this box. */
+.stage {
+  container-type: inline-size;
+}
+@media (width >= 1000px) {
+  .stage {
+    container-type: size;
+  }
+}
+
+/* The samples are drawn to scale, so they all grow and shrink from one width. */
+.samples {
+  --sample: calc((100cqw - 2 * var(--gutter) - 0.75rem) / 1.5475);
+  --gutter: 1rem;
+}
+@media (width >= 700px) {
+  .samples {
+    --gutter: 1.5rem;
+  }
+}
+@media (width >= 1000px) {
+  .samples {
+    --gutter: 1.25rem;
+    /* Leaves room below for the drop area. */
+    --sample: min(
+      (100cqw - 2 * var(--gutter) - 0.75rem) / 1.5475,
+      (100cqh - 2 * var(--gutter) - 10rem) * 1.488
+    );
+  }
+}
+
+/* The slider is an invisible range input over the image; the handle shows focus. */
 .compare-input {
   appearance: none;
   touch-action: pan-y; /* Dragging sideways compares; up and down still scrolls. */
 }
 .compare-input::-webkit-slider-thumb {
   appearance: none;
-  width: 2.75rem;
+  width: 2.875rem;
   height: 100vh;
 }
 .compare-input:focus-visible {
   outline: none;
 }
 .compare-input:focus-visible ~ .compare-seam .compare-handle {
-  outline: 3px solid var(--color-ink);
-  outline-offset: 2px;
+  outline: 4px solid var(--color-focus);
 }
 
 @media (prefers-reduced-motion: reduce) {

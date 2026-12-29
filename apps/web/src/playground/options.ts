@@ -12,6 +12,9 @@ export const FORMAT_NAMES: Record<ImageFormat, string> = {
   jpeg: "JPEG",
   png: "PNG",
 };
+/** The short name of a file's type, such as "PNG" for "image/png". */
+export const nameType = (mime: string) =>
+  FORMAT_NAMES[mime.replace("image/", "") as ImageFormat] ?? "";
 export const WIDTHS = [1600, 1200, 800, 400];
 
 /** AVIF looks as good as the others at a lower number. */
@@ -41,6 +44,7 @@ export function formatBytes(bytes: number): string {
 }
 
 export function describeChange(before: number, after: number): string {
+  if (after >= before * 2) return `${(after / before).toFixed(1)} times the size`;
   const percent = Math.round((Math.abs(before - after) / before) * 100);
   if (percent === 0) return "About the same size";
   return `${percent}% ${after < before ? "smaller" : "larger"}`;

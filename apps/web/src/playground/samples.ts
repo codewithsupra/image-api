@@ -1,31 +1,41 @@
+/** The previews are small copies, so a phone does not download the real files on arrival. */
 export const SAMPLES = [
   {
     name: "The Great Wave",
-    type: "PNG",
+    shortName: "The Great Wave",
     file: "great-wave.png",
     mime: "image/png",
-    thumb: "/samples/great-wave-thumb.webp",
+    preview: "/samples/great-wave-preview.webp",
+    bytes: 3_650_757,
+    width: 1500,
+    height: 1008,
   },
   {
     name: "Wheat Field with Cypresses",
-    type: "JPEG",
+    shortName: "Wheat Field",
     file: "wheat-field.jpg",
     mime: "image/jpeg",
-    thumb: "/samples/wheat-field-thumb.webp",
+    preview: "/samples/wheat-field-preview.webp",
+    bytes: 1_267_689,
+    width: 2000,
+    height: 1558,
   },
   {
     name: "Space station window",
-    type: "JPEG",
+    shortName: "Space station",
     file: "space-station.jpg",
     mime: "image/jpeg",
-    thumb: "/samples/space-station-thumb.webp",
+    preview: "/samples/space-station-preview.webp",
+    bytes: 557_496,
+    width: 1920,
+    height: 1275,
   },
 ] as const;
 
 export type Sample = (typeof SAMPLES)[number];
 
-export async function loadSample({ file, mime }: Sample): Promise<File> {
-  const response = await fetch(`/samples/${file}`);
+export async function loadSample({ file, mime }: Sample, signal: AbortSignal): Promise<File> {
+  const response = await fetch(`/samples/${file}`, { signal });
   if (!response.ok) throw new Error(`Sample ${file} returned ${response.status}`);
   return new File([await response.blob()], file, { type: mime });
 }
