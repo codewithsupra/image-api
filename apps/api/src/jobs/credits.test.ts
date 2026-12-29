@@ -73,6 +73,22 @@ test("without credits the request is refused with a clear reason", async () => {
   expect(stored.size).toBe(0);
 });
 
+test("refuses uploads it has no memory for, then recovers", async () => {
+  const { submit, balance, stored } = await appWithCredits(20);
+  const file = Buffer.concat([photo, Buffer.alloc(9 * 1024 * 1024)]);
+  const responses = await Promise.all(Array.from({ length: 10 }, () => submit({ file })));
+  const accepted = countBy(responses, 202);
+  expect(countBy(responses, 503)).toBe(10 - accepted);
+  expect(accepted).toBeLessThan(10);
+  expect(responses.find((r) => r.statusCode === 503)!.json().error.code).toBe("server_busy");
+  expect(await balance()).toBe(20 - accepted);
+  expect(stored.size).toBe(accepted);
+
+  // All the memory is given back, whatever happened to the uploads.
+  const later = await Promise.all(Array.from({ length: 3 }, () => submit({ file })));
+  expect(countBy(later, 202)).toBe(3);
+});
+
 test("rejected uploads cost nothing", async () => {
   const { submit, balance } = await appWithCredits(3);
   expect((await submit({ file: Buffer.from("text") })).statusCode).toBe(415);

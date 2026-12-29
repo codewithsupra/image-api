@@ -59,6 +59,7 @@ Originals are deleted after 24 hours and results after 7 days.
 - `cover` crops to fill the size and `contain` adds padding. Both need `width` and `height`.
 - Any `quality` on a PNG reduces it to 256 colours. The exact value makes little difference.
 - Files can be up to 10 MB and 25 megapixels. Images are never enlarged.
+- AVIF can be up to 6 megapixels, both in and out, because it needs far more memory. Without this limit, one large image could stop the 512 MB server.
 - Metadata, including location, is removed. Animated images keep only their first frame.
 
 ### Credits
@@ -144,6 +145,8 @@ The download happens before the job is created, so a bad address costs nothing.
 | Postgres and image files | Neon                                                         |
 
 The API and worker share a server with 512 MB of memory and a tenth of a processor. Bundling the code cut startup under those limits from over 75 seconds to about 10, and a lower AVIF effort setting made encoding about 20 times faster at the same file size. The API goes live only after CI passes.
+
+At most 30 MB of uploads are held in memory at once. Beyond that the API answers `503`, because running out of memory would stop it for everyone.
 
 ## Checks
 

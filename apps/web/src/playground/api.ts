@@ -120,6 +120,7 @@ async function readJob(response: Response): Promise<Job> {
 
 export function describeError(error?: { code: string; message: string } | null): string {
   switch (error?.code) {
+    case "server_busy":
     case "rate_limited":
     case "file_too_large":
     case "image_too_large":

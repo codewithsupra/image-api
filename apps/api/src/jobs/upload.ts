@@ -22,13 +22,41 @@ export interface UploadRules {
   maxFileBytes?: number;
 }
 
-/** Reads an uploaded file from a form, or an image address from JSON. */
-export async function readUpload(
+/** Counts bytes about to be held in memory. Throws if there is no room for them. */
+type Hold = (bytes: number) => void;
+
+// The server also needs memory to process images. Counting what has arrived, rather
+// than the number of uploads, means people on slow connections don't block others.
+const MAX_HELD_BYTES = 30 * 1024 * 1024;
+let heldBytes = 0;
+
+/** Reads an upload and passes it on, counting its memory until `use` is done with it. */
+export async function withUpload<Result>(
   request: FastifyRequest,
-  { acceptUrls = true, maxFileBytes = MAX_FILE_BYTES }: UploadRules = {},
+  rules: UploadRules,
+  use: (upload: Upload) => Promise<Result>,
+): Promise<Result> {
+  let held = 0;
+  try {
+    const upload = await readUpload(request, rules, (bytes) => {
+      if (heldBytes + bytes > MAX_HELD_BYTES) throw busy();
+      heldBytes += bytes;
+      held += bytes;
+    });
+    return await use(upload);
+  } finally {
+    heldBytes -= held;
+  }
+}
+
+/** Reads an uploaded file from a form, or an image address from JSON. */
+async function readUpload(
+  request: FastifyRequest,
+  { acceptUrls = true, maxFileBytes = MAX_FILE_BYTES }: UploadRules,
+  hold: Hold,
 ): Promise<Upload> {
   if (request.isMultipart()) {
-    const { file, fields } = await readForm(request, maxFileBytes);
+    const { file, fields } = await readForm(request, maxFileBytes, hold);
     return { source: { file }, options: parseOptions(fields) };
   }
   const body = z.looseObject({ url: z.string() }).safeParse(request.body);
@@ -37,7 +65,7 @@ export async function readUpload(
   return { source: { url }, options: parseOptions(fields) };
 }
 
-async function readForm(request: FastifyRequest, maxFileBytes: number) {
+async function readForm(request: FastifyRequest, maxFileBytes: number, hold: Hold) {
   let file: Buffer | undefined;
   const fields: Record<string, unknown> = {};
   try {
@@ -45,17 +73,18 @@ async function readForm(request: FastifyRequest, maxFileBytes: number) {
       if (part.type === "field") {
         fields[part.fieldname] = part.value;
       } else {
-        const content = await part.toBuffer();
-        if (part.fieldname === "file") file = content;
+        const chunks: Buffer[] = [];
+        for await (const chunk of part.file as AsyncIterable<Buffer>) {
+          hold(chunk.length);
+          chunks.push(chunk);
+        }
+        if (part.file.truncated) throw fileTooLarge(maxFileBytes);
+        if (part.fieldname === "file") file = Buffer.concat(chunks);
       }
     }
   } catch (error) {
     if ((error as { code?: string }).code === "FST_REQ_FILE_TOO_LARGE") {
-      throw new ApiError(
-        413,
-        "file_too_large",
-        `The file is over the ${maxFileBytes / 1024 / 1024} MB limit.`,
-      );
+      throw fileTooLarge(maxFileBytes);
     }
     throw error;
   }
@@ -74,6 +103,12 @@ function parseOptions(fields: Record<string, unknown>): TransformOptions {
   }
   return parsed.data;
 }
+
+const busy = () =>
+  new ApiError(503, "server_busy", "The server is busy. Try again in a few seconds.");
+
+const fileTooLarge = (maxBytes: number) =>
+  new ApiError(413, "file_too_large", `The file is over the ${maxBytes / 1024 / 1024} MB limit.`);
 
 const missingFile = () =>
   new ApiError(

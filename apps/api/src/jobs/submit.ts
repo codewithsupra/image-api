@@ -7,7 +7,7 @@ import {
   type Database,
   type Job,
 } from "@image-api/db";
-import { inspectImage, type ImageInfo } from "@image-api/images";
+import { checkAvifSize, inspectImage } from "@image-api/images";
 import type { Storage } from "@image-api/storage";
 import type { FastifyBaseLogger } from "fastify";
 import { ApiError } from "../errors.ts";
@@ -26,14 +26,12 @@ interface Submission {
   accountId: string;
   upload: Upload;
   idempotencyKey: string | null;
-  /** Throws if this image is not acceptable, before anything is stored. */
-  checkImage?: (image: ImageInfo) => void;
 }
 
 /** Fetches the image if needed, stores it, then saves and charges for its job. */
 export async function submitJob(
   { db, storage, download, log }: SubmitServices,
-  { accountId, upload, idempotencyKey, checkImage }: Submission,
+  { accountId, upload, idempotencyKey }: Submission,
 ): Promise<{ job: Job; created: boolean }> {
   const requestHash = idempotencyKey ? hashUpload(upload) : null;
 
@@ -48,7 +46,7 @@ export async function submitJob(
   const { source } = upload;
   const file = "url" in source ? await download(source.url) : source.file;
   const image = await inspectImage(file);
-  checkImage?.(image);
+  checkAvifSize(image, upload.options);
 
   const id = randomUUID();
   const inputKey = `inputs/${id}.${image.format}`;

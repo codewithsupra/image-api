@@ -1,5 +1,4 @@
 import { jobs, type Database } from "@image-api/db";
-import type { ImageInfo } from "@image-api/images";
 import { enqueueJob, type ImageQueue } from "@image-api/queue";
 import { withTimeout, type TransformOptions } from "@image-api/shared";
 import type { Storage } from "@image-api/storage";
@@ -11,7 +10,7 @@ import type { Download } from "../remote/download.ts";
 import { readIdempotencyKey } from "./idempotency.ts";
 import { presentJob } from "./present.ts";
 import { submitJob } from "./submit.ts";
-import { readUpload, type UploadRules } from "./upload.ts";
+import { withUpload, type UploadRules } from "./upload.ts";
 import { isFinished, waitUntilFinished } from "./wait.ts";
 
 const ENQUEUE_TIMEOUT_MS = 2_000;
@@ -30,7 +29,6 @@ export interface JobDependencies {
 export interface JobRouteOptions extends UploadRules {
   /** Adjusts the requested options, for example to keep results small. */
   limitOptions?: (options: TransformOptions) => TransformOptions;
-  checkImage?: (image: ImageInfo) => void;
   /** Runs before the upload is read, so refused requests cost very little. */
   beforeSubmit?: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
 }
@@ -39,7 +37,7 @@ export interface JobRouteOptions extends UploadRules {
 export function registerJobRoutes(
   app: FastifyInstance,
   { db, queue, storage, download, maxWaitMs = DEFAULT_WAIT_MS }: JobDependencies,
-  { beforeSubmit, limitOptions, checkImage, ...uploadRules }: JobRouteOptions = {},
+  { beforeSubmit, limitOptions, ...uploadRules }: JobRouteOptions = {},
 ) {
   app.post("/jobs", async (request, reply) => {
     const query = submitQuerySchema.safeParse(request.query);
@@ -48,12 +46,13 @@ export function registerJobRoutes(
     }
     const idempotencyKey = readIdempotencyKey(request);
     await beforeSubmit?.(request, reply);
-    const upload = await readUpload(request, uploadRules);
-    if (limitOptions) upload.options = limitOptions(upload.options);
-    const { job, created } = await submitJob(
-      { db, storage, download, log: request.log },
-      { accountId: request.accountId, upload, idempotencyKey, checkImage },
-    );
+    const { job, created } = await withUpload(request, uploadRules, (upload) => {
+      if (limitOptions) upload.options = limitOptions(upload.options);
+      return submitJob(
+        { db, storage, download, log: request.log },
+        { accountId: request.accountId, upload, idempotencyKey },
+      );
+    });
     if (!created) reply.header("Idempotent-Replayed", "true");
 
     // The job is safely stored, so a queue problem must not fail the request.
