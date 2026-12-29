@@ -1,16 +1,16 @@
-import { randomUUID } from "node:crypto";
 import { jobs, type Database } from "@image-api/db";
-import { inspectImage } from "@image-api/images";
 import { enqueueJob, type ImageQueue } from "@image-api/queue";
 import { withTimeout } from "@image-api/shared";
 import type { Storage } from "@image-api/storage";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { ApiError } from "../errors.ts";
+import { readIdempotencyKey } from "./idempotency.ts";
 import { presentJob } from "./present.ts";
+import { submitJob } from "./submit.ts";
 import { readUpload } from "./upload.ts";
-import { waitUntilFinished } from "./wait.ts";
+import { isFinished, waitUntilFinished } from "./wait.ts";
 
 const ENQUEUE_TIMEOUT_MS = 2_000;
 const DEFAULT_WAIT_MS = 10_000;
@@ -19,6 +19,7 @@ const submitQuerySchema = z.object({ wait: z.enum(["true", "false"]).default("fa
 
 export interface JobDependencies {
   db: Database;
+  accountId: string;
   queue: ImageQueue;
   storage: Storage;
   maxWaitMs?: number;
@@ -26,44 +27,34 @@ export interface JobDependencies {
 
 export function registerJobRoutes(
   app: FastifyInstance,
-  { db, queue, storage, maxWaitMs = DEFAULT_WAIT_MS }: JobDependencies,
+  { db, accountId, queue, storage, maxWaitMs = DEFAULT_WAIT_MS }: JobDependencies,
 ) {
   app.post("/v1/jobs", async (request, reply) => {
     const query = submitQuerySchema.safeParse(request.query);
     if (!query.success) {
       throw new ApiError(400, "invalid_options", "wait: must be true or false");
     }
-    const { file, options } = await readUpload(request);
-    const image = await inspectImage(file);
-
-    const id = randomUUID();
-    const inputKey = `inputs/${id}.${image.format}`;
-    await storage.put(inputKey, file, `image/${image.format}`);
-
-    const [job] = await db
-      .insert(jobs)
-      .values({
-        id,
-        options,
-        inputKey,
-        inputFormat: image.format,
-        inputBytes: file.length,
-        inputWidth: image.width,
-        inputHeight: image.height,
-      })
-      .returning();
-    if (!job) throw new Error("The new job was not returned by the database");
+    const idempotencyKey = readIdempotencyKey(request);
+    const upload = await readUpload(request);
+    const { job, created } = await submitJob(
+      { db, storage, log: request.log },
+      { accountId, upload, idempotencyKey },
+    );
+    if (!created) reply.header("Idempotent-Replayed", "true");
 
     // The job is safely stored, so a queue problem must not fail the request.
     // The worker's recovery check queues anything missed here.
-    try {
-      await withTimeout(enqueueJob(db, queue, job), ENQUEUE_TIMEOUT_MS);
-    } catch (error) {
-      request.log.warn({ err: error, jobId: id }, "job saved but not queued yet");
+    if (created) {
+      try {
+        await withTimeout(enqueueJob(db, queue, job), ENQUEUE_TIMEOUT_MS);
+      } catch (error) {
+        request.log.warn({ err: error, jobId: job.id }, "job saved but not queued yet");
+      }
     }
+    if (isFinished(job)) return reply.code(200).send(await presentJob(job, storage));
 
     if (query.data.wait === "true") {
-      const finished = await waitUntilFinished(db, id, maxWaitMs, request.raw.socket);
+      const finished = await waitUntilFinished(db, job.id, maxWaitMs, request.raw.socket);
       if (finished) return reply.code(200).send(await presentJob(finished, storage));
     }
     return reply.code(202).send(await presentJob(job, storage));
@@ -71,7 +62,12 @@ export function registerJobRoutes(
 
   app.get<{ Params: { id: string } }>("/v1/jobs/:id", async (request) => {
     const id = z.uuid().safeParse(request.params.id);
-    const [job] = id.success ? await db.select().from(jobs).where(eq(jobs.id, id.data)) : [];
+    const [job] = id.success
+      ? await db
+          .select()
+          .from(jobs)
+          .where(and(eq(jobs.id, id.data), eq(jobs.accountId, accountId)))
+      : [];
     if (!job) throw new ApiError(404, "job_not_found", "There is no job with this ID.");
     return presentJob(job, storage);
   });

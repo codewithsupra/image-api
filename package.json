@@ -7,10 +7,11 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "pnpm db:migrate && pnpm -r --parallel run dev",
+    "dev": "pnpm db:migrate && pnpm db:seed && pnpm -r --parallel run dev",
     "build": "pnpm -r run build",
     "db:generate": "pnpm --filter @image-api/db run generate",
     "db:migrate": "pnpm --filter @image-api/db run migrate",
+    "db:seed": "pnpm --filter @image-api/db run seed",
     "typecheck": "tsc --noEmit -p tsconfig.json && pnpm -r run typecheck",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",

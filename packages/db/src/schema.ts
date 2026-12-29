@@ -1,6 +1,30 @@
 import type { ImageFormat, TransformOptions } from "@image-api/shared";
 import { sql } from "drizzle-orm";
-import { index, integer, jsonb, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  bigint,
+  check,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+/** The balance is a running total of the account's credit entries. */
+export const accounts = pgTable(
+  "accounts",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    name: text().notNull(),
+    balance: integer().notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [check("accounts_balance_not_negative", sql`${table.balance} >= 0`)],
+);
 
 export const jobStatus = pgEnum("job_status", ["queued", "processing", "completed", "failed"]);
 
@@ -9,6 +33,13 @@ export const jobs = pgTable(
   {
     id: uuid().primaryKey().defaultRandom(),
     status: jobStatus().notNull().default("queued"),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id),
+    // Lets a client safely resend a request. The hash detects a reused key.
+    idempotencyKey: text("idempotency_key"),
+    requestHash: text("request_hash"),
+
     // How many times processing has started. It also identifies the current
     // attempt, so a worker that lost its job cannot overwrite a newer result.
     attempts: integer().notNull().default(0),
@@ -46,6 +77,7 @@ export const jobs = pgTable(
       .$onUpdate(() => new Date()),
   },
   (table) => [
+    unique("jobs_idempotency_key").on(table.accountId, table.idempotencyKey),
     // Recovery runs every few seconds, so it must not scan finished jobs.
     index("jobs_unfinished_idx")
       .on(table.status, table.queuedAt)
@@ -54,3 +86,25 @@ export const jobs = pgTable(
 );
 
 export type Job = typeof jobs.$inferSelect;
+
+export const creditReason = pgEnum("credit_reason", ["grant", "job", "refund"]);
+
+/** Every credit change, ever. Rows are only added, never edited or deleted. */
+export const creditEntries = pgTable(
+  "credit_entries",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id),
+    jobId: uuid("job_id").references(() => jobs.id),
+    amount: integer().notNull(),
+    reason: creditReason().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    // At most one charge and one refund per job, enforced by the database.
+    unique("credit_entries_once_per_job").on(table.jobId, table.reason),
+    index("credit_entries_account_idx").on(table.accountId),
+  ],
+);

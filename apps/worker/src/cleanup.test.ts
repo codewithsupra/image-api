@@ -14,8 +14,8 @@ const inFuture = (ms: number) => new Date(Date.now() + ms + 1_000);
 
 test("deletes originals after a day and results after a week, but keeps the job", async () => {
   const image = await makeTestImage(50, 50);
-  const { id, inputKey } = await services.createJob(image);
-  const unfinished = await services.createJob(image);
+  const { id, inputKey } = await services.submitJob(image);
+  const unfinished = await services.submitJob(image);
   await processJob(services, { jobId: id, attempt: 1 });
   const outputKey = (await services.getJob(id)).outputKey!;
 
@@ -36,9 +36,9 @@ test("deletes originals after a day and results after a week, but keeps the job"
 });
 
 test("works through more files than fit in one batch", async () => {
-  await services.db.delete(jobs);
   await services.db.insert(jobs).values(
     Array.from({ length: 150 }, (_, i) => ({
+      accountId: services.accountId,
       inputKey: `cleanup-test/${i}`,
       options: { fit: "inside" as const },
       inputFormat: "jpeg" as const,

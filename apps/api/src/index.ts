@@ -1,4 +1,4 @@
-import { createDatabase } from "@image-api/db";
+import { createDatabase, TEST_ACCOUNT_ID } from "@image-api/db";
 import { createImageQueue } from "@image-api/queue";
 import { loadEnv } from "@image-api/shared";
 import { createStorage, storageEnvSchema } from "@image-api/storage";
@@ -22,6 +22,7 @@ const storage = createStorage(env);
 
 const app = await buildApp({
   db,
+  accountId: TEST_ACCOUNT_ID,
   queue,
   storage,
   pingPostgres: () => pool.query("select 1"),

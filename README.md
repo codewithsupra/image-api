@@ -43,6 +43,17 @@ Originals are deleted after 24 hours and results after 7 days.
 - Files can be up to 10 MB and 25 megapixels. Images are never enlarged.
 - Metadata, including location, is removed. Animated images keep only their first frame.
 
+### Credits
+
+Each job costs one credit, refunded if the job fails. With none left, you get `402 Payment Required`. Until API keys exist, every request uses one test account.
+
+```sh
+curl http://localhost:4000/v1/account   # see what is left
+pnpm db:seed 100                        # add 100 credits
+```
+
+To resend a request safely, for example after a lost connection, give it a unique `Idempotency-Key` header. Sending the same request with the same key returns the original job without charging again. If that job failed, use a new key to try again.
+
 Errors always look like `{ "error": { "code": "...", "message": "..." } }`.
 
 ## How jobs survive crashes
@@ -61,6 +72,17 @@ Postgres is the source of truth and Redis only passes work along, so losing Redi
 **Why there is no outbox table:** the outbox pattern stops messages being lost between a database and a queue. Here every message means "run this job", so the `jobs` row can be its own outbox: an empty `queued_at` means it still has to be queued. That gives the same guarantee with one table fewer, and the same check also repairs a wiped Redis.
 
 The tests in [`reliability.test.ts`](apps/worker/src/reliability.test.ts) reproduce these failures, including force-stopping a real worker process.
+
+## How credits stay correct
+
+Every credit change is a row in `credit_entries`, which is only ever added to. Each account also stores its balance, a running total of those rows.
+
+- **No overspending:** checking and subtracting happen in one SQL statement, so 50 simultaneous requests with 10 credits left create exactly 10 jobs.
+- **No half-finished changes:** a job is saved and charged in one transaction, and failed and refunded in another.
+- **No double refunds:** a unique constraint allows one charge and one refund per job, even if several workers give up on it at once.
+- **No double charges:** another unique constraint makes simultaneous requests with the same `Idempotency-Key` share one job.
+
+After every test file, the suite checks that all balances match the ledger and that each job cost exactly what it should.
 
 ## Checks
 

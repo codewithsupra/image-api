@@ -2,7 +2,7 @@ import { jobs } from "@image-api/db";
 import { enqueueJob } from "@image-api/queue";
 import { MAX_ATTEMPTS } from "@image-api/shared";
 import { and, eq, gte, isNull, lt, or, sql } from "drizzle-orm";
-import { INTERNAL_ERROR } from "./attempts.ts";
+import { failAttempt, INTERNAL_ERROR } from "./attempts.ts";
 import type { WorkerServices } from "./process-job.ts";
 
 /** Waiting longer than this may mean Redis lost the job, so queue it again. */
@@ -20,11 +20,15 @@ export async function recoverJobs(
   const lostWorker = and(eq(jobs.status, "processing"), lt(jobs.leaseExpiresAt, now));
 
   // An image that keeps killing its worker must not be retried forever.
-  const abandoned = await db
-    .update(jobs)
-    .set({ status: "failed", finishedAt: now, leaseExpiresAt: null, ...INTERNAL_ERROR })
+  const exhausted = await db
+    .select({ jobId: jobs.id, attempt: jobs.attempts })
+    .from(jobs)
     .where(and(lostWorker, gte(jobs.attempts, MAX_ATTEMPTS)))
-    .returning({ id: jobs.id });
+    .limit(BATCH_SIZE);
+  let abandoned = 0;
+  for (const attempt of exhausted) {
+    if (await failAttempt(db, attempt, INTERNAL_ERROR)) abandoned++;
+  }
 
   const released = await db
     .update(jobs)
@@ -48,10 +52,10 @@ export async function recoverJobs(
   await Promise.all(unqueued.map((job) => enqueueJob(db, queue, job)));
 
   const result = {
-    abandoned: abandoned.length,
+    abandoned,
     released: released.length,
     requeued: unqueued.length,
   };
-  if (unqueued.length || abandoned.length) log.warn(result, "recovered jobs");
+  if (unqueued.length || abandoned) log.warn(result, "recovered jobs");
   return result;
 }

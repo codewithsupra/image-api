@@ -1,4 +1,4 @@
-import { jobs, type Database } from "@image-api/db";
+import { jobs, refundJob, type Database } from "@image-api/db";
 import { LEASE_MS, type ImageJobPayload } from "@image-api/shared";
 import { and, eq } from "drizzle-orm";
 
@@ -24,7 +24,7 @@ export async function claimAttempt(db: Database, { jobId, attempt }: ImageJobPay
  * a newer attempt has replaced it, so its result must be ignored.
  */
 export async function endAttempt(
-  db: Database,
+  db: Pick<Database, "update">,
   { jobId, attempt }: ImageJobPayload,
   values: Partial<typeof jobs.$inferInsert>,
 ): Promise<boolean> {
@@ -36,7 +36,25 @@ export async function endAttempt(
   return updated.length > 0;
 }
 
+/** Fails the job and refunds it, together or not at all. */
+export function failAttempt(
+  db: Database,
+  payload: ImageJobPayload,
+  error: { code: string; message: string },
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const failed = await endAttempt(tx, payload, {
+      status: "failed",
+      finishedAt: new Date(),
+      errorCode: error.code,
+      errorMessage: error.message,
+    });
+    if (failed) await refundJob(tx, payload.jobId);
+    return failed;
+  });
+}
+
 export const INTERNAL_ERROR = {
-  errorCode: "internal_error",
-  errorMessage: "Something went wrong on our side.",
+  code: "internal_error",
+  message: "Something went wrong on our side.",
 };

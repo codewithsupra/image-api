@@ -1,5 +1,6 @@
 import { withTimeout, type HealthResponse, type ServiceStatus } from "@image-api/shared";
 import Fastify, { type FastifyServerOptions } from "fastify";
+import { registerAccountRoutes } from "./account.ts";
 import { registerErrorHandling } from "./errors.ts";
 import { registerJobRoutes, type JobDependencies } from "./jobs/routes.ts";
 import { registerUploads } from "./jobs/upload.ts";
@@ -22,6 +23,7 @@ export async function buildApp({
   registerErrorHandling(app);
   await registerUploads(app);
   registerJobRoutes(app, jobDependencies);
+  registerAccountRoutes(app, jobDependencies);
 
   async function check(name: string, ping: () => Promise<unknown>): Promise<ServiceStatus> {
     try {

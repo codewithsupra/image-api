@@ -4,7 +4,7 @@ import { enqueueJob, type ImageQueue } from "@image-api/queue";
 import { MAX_ATTEMPTS, RETRY_DELAYS_MS, type ImageJobPayload } from "@image-api/shared";
 import type { Storage } from "@image-api/storage";
 import type { Logger } from "pino";
-import { claimAttempt, endAttempt, INTERNAL_ERROR } from "./attempts.ts";
+import { claimAttempt, endAttempt, failAttempt, INTERNAL_ERROR } from "./attempts.ts";
 
 export interface WorkerServices {
   db: Database;
@@ -35,22 +35,13 @@ export async function processJob(services: WorkerServices, payload: ImageJobPayl
   } catch (error) {
     if (error instanceof ImageError) {
       // The image is at fault, so trying again would not help.
-      await endAttempt(db, payload, {
-        status: "failed",
-        finishedAt: new Date(),
-        errorCode: error.code,
-        errorMessage: error.message,
-      });
+      await failAttempt(db, payload, error);
       log.info({ code: error.code }, "job failed: problem with the image");
       return;
     }
 
     if (payload.attempt >= MAX_ATTEMPTS) {
-      await endAttempt(db, payload, {
-        status: "failed",
-        finishedAt: new Date(),
-        ...INTERNAL_ERROR,
-      });
+      await failAttempt(db, payload, INTERNAL_ERROR);
       log.error({ err: error }, "job failed: out of attempts");
       return;
     }

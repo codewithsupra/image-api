@@ -1,12 +1,22 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { createDatabase, jobs, type Job } from "@image-api/db";
+import {
+  accounts,
+  createDatabase,
+  createJob,
+  creditEntries,
+  getAccount,
+  grantCredits,
+  jobs,
+  type Job,
+} from "@image-api/db";
 import { createImageQueue } from "@image-api/queue";
 import { transformOptionsSchema } from "@image-api/shared";
 import { createStorage, storageEnvSchema } from "@image-api/storage";
 import { eq } from "drizzle-orm";
 import { Redis } from "ioredis";
 import pg from "pg";
+import { expect } from "vitest";
 import { pino } from "pino";
 import { buildApp, type AppDependencies } from "../apps/api/src/app.ts";
 
@@ -22,6 +32,29 @@ export async function connectServices() {
   );
   const log = pino({ level: "silent" });
 
+  async function createAccount(credits: number) {
+    const [account] = await db.insert(accounts).values({ name: "Test" }).returning();
+    await db.transaction((tx) => grantCredits(tx, account!.id, credits));
+    return account!.id;
+  }
+  const accountId = await createAccount(100);
+
+  /** Every credit must be accounted for, whatever a test did. */
+  async function checkLedger() {
+    const entries = await db.select().from(creditEntries);
+    const total = (matching: typeof entries) => matching.reduce((sum, e) => sum + e.amount, 0);
+
+    for (const { id, balance } of await db.select().from(accounts)) {
+      expect(balance, "balance matches ledger").toBe(
+        total(entries.filter((e) => e.accountId === id)),
+      );
+    }
+    for (const { id, status } of await db.select().from(jobs)) {
+      const paid = total(entries.filter((e) => e.jobId === id));
+      expect(paid, `net cost of a ${status} job`).toBe(status === "failed" ? 0 : -1);
+    }
+  }
+
   async function getJob(id: string): Promise<Job> {
     const [job] = await db.select().from(jobs).where(eq(jobs.id, id));
     if (!job) throw new Error(`No job ${id}`);
@@ -36,11 +69,16 @@ export async function connectServices() {
     redis,
     prefix,
     databaseUrl: database.url,
+    accountId,
+    createAccount,
+    checkLedger,
+    getBalance: async (id = accountId) => (await getAccount(db, id)).balance,
     getJob,
 
     buildApp: (overrides: Partial<AppDependencies> = {}) =>
       buildApp({
         db,
+        accountId,
         queue,
         storage,
         pingPostgres: () => pool.query("select 1"),
@@ -49,23 +87,21 @@ export async function connectServices() {
       }),
 
     /** Stores an image and its job, exactly as the API does before queueing. */
-    async createJob(file: Buffer, options: Record<string, unknown> = {}): Promise<Job> {
+    async submitJob(file: Buffer, options: Record<string, unknown> = {}): Promise<Job> {
       const id = randomUUID();
       const inputKey = `inputs/${id}.jpeg`;
       await storage.put(inputKey, file, "image/jpeg");
-      const [job] = await db
-        .insert(jobs)
-        .values({
-          id,
-          inputKey,
-          options: transformOptionsSchema.parse(options),
-          inputFormat: "jpeg",
-          inputBytes: file.length,
-          inputWidth: 1,
-          inputHeight: 1,
-        })
-        .returning();
-      return job!;
+      const { job } = await createJob(db, {
+        accountId,
+        id,
+        inputKey,
+        options: transformOptionsSchema.parse(options),
+        inputFormat: "jpeg",
+        inputBytes: file.length,
+        inputWidth: 1,
+        inputHeight: 1,
+      });
+      return job;
     },
 
     /** Removes this file's queue data, as a Redis restart would. */
@@ -83,6 +119,7 @@ export async function connectServices() {
     },
 
     async close() {
+      await checkLedger();
       await queue.obliterate({ force: true });
       await queue.close();
       redis.disconnect();
