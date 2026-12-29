@@ -8,7 +8,6 @@ import {
 } from "@image-api/db";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { ApiError } from "../errors.ts";
 import type { GitHub } from "./github.ts";
 import { forbidCaching, requireOwnWebsite, SESSION_COOKIE, type Cookies } from "./session.ts";
 
@@ -34,7 +33,7 @@ export async function registerAuth(
   // The state proves that the answer belongs to a sign-in this browser started. The
   // verifier (PKCE) makes a stolen code useless to anyone else.
   app.get("/github", async (_request, reply) => {
-    if (!github) throw new ApiError(503, "sign_in_unavailable", "Sign-in is not set up yet.");
+    if (!github) return reply.redirect(`${webOrigin}/dashboard?sign-in=unavailable`);
     const state = randomBytes(32).toString("base64url");
     const verifier = randomBytes(32).toString("base64url");
     cookies.set(reply, SIGN_IN_COOKIE, `${state}.${verifier}`, SIGN_IN_SECONDS);
@@ -50,7 +49,7 @@ export async function registerAuth(
     const query = callbackSchema.safeParse(request.query);
     // This also covers people who press Cancel on GitHub.
     if (!github || !query.success || !state || !verifier || !isSame(query.data.state, state)) {
-      return reply.redirect(`${webOrigin}/?sign-in=failed`);
+      return reply.redirect(`${webOrigin}/dashboard?sign-in=failed`);
     }
     try {
       const user = await github.fetchUser(query.data.code, verifier);
@@ -58,7 +57,7 @@ export async function registerAuth(
       cookies.set(reply, SESSION_COOKIE, token, SESSION_DAYS * 24 * 60 * 60);
     } catch (error) {
       request.log.error({ err: error }, "sign-in failed");
-      return reply.redirect(`${webOrigin}/?sign-in=failed`);
+      return reply.redirect(`${webOrigin}/dashboard?sign-in=failed`);
     }
     return reply.redirect(`${webOrigin}/dashboard`);
   });

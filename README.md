@@ -16,6 +16,7 @@ pnpm dev
 ```
 
 - Playground: http://localhost:3000
+- Dashboard: http://localhost:3000/dashboard
 - API health check: http://localhost:4000/health
 
 ## Use the API
@@ -156,5 +157,5 @@ pnpm typecheck
 pnpm test   # uses the real Postgres, Redis and storage from Docker
 pnpm build
 pnpm exec playwright install chromium   # once, before the browser tests
-pnpm test:browser   # tries the playground in a real browser at eight screen sizes
+pnpm test:browser   # tries the website in a real browser at many screen sizes
 ```

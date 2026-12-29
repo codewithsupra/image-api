@@ -130,7 +130,7 @@ test("refuses answers that don't belong to this browser's sign-in", async () => 
     app.inject({ url: "/auth/github/callback?error=access_denied", cookies: mine.cookies }),
   ];
   for (const response of await Promise.all(attempts)) {
-    expect(response.headers.location).toBe(`${WEB}/?sign-in=failed`);
+    expect(response.headers.location).toBe(`${WEB}/dashboard?sign-in=failed`);
     expect(response.cookies.some(({ name }) => name === "session")).toBe(false);
   }
 });
@@ -173,6 +173,5 @@ test("on https, cookies are locked to the exact website", async () => {
 
 test("says so when sign-in is not set up", async () => {
   const response = await (await services.buildApp({ as: null })).inject("/auth/github");
-  expect(response.statusCode).toBe(503);
-  expect(response.json().error.code).toBe("sign_in_unavailable");
+  expect(response.headers.location).toBe(`${WEB}/dashboard?sign-in=unavailable`);
 });

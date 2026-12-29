@@ -1,10 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { fetchJob } from "./api.ts";
 import { Alert, Arrival } from "./arrival.tsx";
 import { Controls } from "./controls.tsx";
-import { CurlCommand } from "./curl-command.tsx";
+import { CurlCommand } from "../curl-command.tsx";
+import { GITHUB_URL } from "../links.ts";
 import {
   DEFAULT_OPTIONS,
   describeChange,
@@ -21,7 +23,6 @@ import type { Size } from "./scale.ts";
 import { Stamp } from "./stamp.tsx";
 import { usePlayground, type Result, type Run } from "./use-playground.ts";
 
-const GITHUB_URL = "https://github.com/codewithsupra/image-api";
 const LINK_FRESH_MS = 10 * 60_000;
 
 export function Playground({ apiUrl }: { apiUrl: string }) {
@@ -77,9 +78,14 @@ export function Playground({ apiUrl }: { apiUrl: string }) {
       <main className="flex flex-1 flex-col side:grid side:grid-cols-[minmax(0,1fr)_var(--column)] side:grid-rows-[auto_minmax(0,1fr)]">
         <header className="flex h-13 shrink-0 items-center justify-between px-4 text-[17px] mid:h-15 mid:px-6 side:col-start-2 side:h-auto side:px-6 side:pt-3">
           <span className="font-bold">Image API</span>
-          <a href={GITHUB_URL} className="py-2.5 underline hover:decoration-2">
-            Code on GitHub
-          </a>
+          <nav className="flex gap-4 side:gap-5">
+            <Link href="/dashboard" className="py-2.5 underline hover:decoration-2">
+              Get an API key
+            </Link>
+            <a href={GITHUB_URL} className="py-2.5 underline hover:decoration-2">
+              <span className="sr-only mid:not-sr-only side:not-sr-only">Code on </span>GitHub
+            </a>
+          </nav>
         </header>
 
         {/* Above the pictures on phones, and beside them on laptops. */}

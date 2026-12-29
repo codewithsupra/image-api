@@ -66,7 +66,7 @@ export async function registerDashboard(
       throw new ApiError(
         409,
         "too_many_keys",
-        `You can have ${MAX_API_KEYS} keys. Cancel one you no longer use first.`,
+        `You can have ${MAX_API_KEYS} keys. Delete one you no longer use first.`,
       );
     }
   });

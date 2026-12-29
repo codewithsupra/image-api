@@ -10,7 +10,7 @@ export function requireApiKey(db: Database) {
     if (!accountId) {
       reply.header("WWW-Authenticate", "Bearer");
       throw key
-        ? new ApiError(401, "invalid_api_key", "This API key does not exist or was cancelled.")
+        ? new ApiError(401, "invalid_api_key", "This API key does not exist or was deleted.")
         : new ApiError(401, "missing_api_key", "Send your API key as: Authorization: Bearer <key>");
     }
     request.accountId = accountId;
