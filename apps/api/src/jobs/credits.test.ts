@@ -30,7 +30,7 @@ async function appWithCredits(credits: number) {
       stored.delete(key);
     },
   };
-  const app = await services.buildApp({ accountId, storage });
+  const app = await services.buildApp({ as: accountId, storage });
   return {
     app,
     stored,

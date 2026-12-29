@@ -39,7 +39,7 @@ test("a failed download or a page that is not an image costs nothing", async () 
 
 test("checks options and credits before downloading anything", async () => {
   expect((await submit({ url, width: 0 })).statusCode).toBe(400);
-  const broke = await services.buildApp({ download, accountId: await services.createAccount(0) });
+  const broke = await services.buildApp({ download, as: await services.createAccount(0) });
   const response = await broke.inject({ method: "POST", url: "/v1/jobs", payload: { url } });
   expect(response.statusCode).toBe(402);
   expect(download).not.toHaveBeenCalled();

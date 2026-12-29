@@ -1,10 +1,11 @@
-import { createDatabase, TEST_ACCOUNT_ID } from "@image-api/db";
+import { createDatabase } from "@image-api/db";
 import { createImageQueue } from "@image-api/queue";
 import { loadEnv } from "@image-api/shared";
 import { createStorage, storageEnvSchema } from "@image-api/storage";
 import { Redis } from "ioredis";
 import { z } from "zod";
 import { buildApp } from "./app.ts";
+import { createGitHub } from "./auth/github.ts";
 import { createDownloader } from "./remote/download.ts";
 
 const env = loadEnv(
@@ -13,8 +14,9 @@ const env = loadEnv(
     REDIS_URL: z.url(),
     WEB_ORIGIN: z.url(),
     CLIENT_IP_HEADER: z.string().toLowerCase().optional(),
-    // Until API keys exist, /v1 lets anyone in, so it must be switched on explicitly.
-    OPEN_V1: z.stringbool().default(false),
+    // Without these the API still works, but nobody can sign in.
+    GITHUB_CLIENT_ID: z.string().optional(),
+    GITHUB_CLIENT_SECRET: z.string().optional(),
     PORT: z.coerce.number().int().default(4000),
     LOG_LEVEL: z.string().default("info"),
   }),
@@ -25,9 +27,20 @@ const redis = new Redis(env.REDIS_URL, { maxRetriesPerRequest: 1 });
 const queue = createImageQueue(redis);
 const storage = createStorage(env);
 
+const { GITHUB_CLIENT_ID: clientId, GITHUB_CLIENT_SECRET: clientSecret } = env;
+const github =
+  clientId && clientSecret
+    ? createGitHub({
+        clientId,
+        clientSecret,
+        // Through the website, so that its cookies belong to the website's own address.
+        redirectUri: `${env.WEB_ORIGIN}/api/auth/github/callback`,
+      })
+    : undefined;
+
 const app = await buildApp({
   db,
-  accountId: env.OPEN_V1 ? TEST_ACCOUNT_ID : undefined,
+  github,
   queue,
   storage,
   download: createDownloader(),

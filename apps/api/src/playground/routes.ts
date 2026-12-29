@@ -11,11 +11,12 @@ import { ImageError, type ImageInfo } from "@image-api/images";
 import type { FastifyInstance } from "fastify";
 import type { Redis } from "ioredis";
 import { registerJobRoutes, type JobDependencies } from "../jobs/routes.ts";
-import { createRateLimit } from "./rate-limit.ts";
+import { createRateLimit, plural } from "../rate-limit.ts";
+import { clientIp, visitorKey } from "./visitor.ts";
 
 const IMAGES_PER_HOUR = 10;
 
-export interface PlaygroundDependencies extends Omit<JobDependencies, "accountId"> {
+export interface PlaygroundDependencies extends JobDependencies {
   redis: Redis;
   webOrigin: string;
   /** The header in which the hosting provider reports the visitor's address. */
@@ -28,25 +29,30 @@ export async function registerPlayground(
   { redis, webOrigin, clientIpHeader, ...dependencies }: PlaygroundDependencies,
 ) {
   await app.register(cors, { origin: webOrigin, exposedHeaders: ["RateLimit-Remaining"] });
-  const checkRateLimit = createRateLimit(redis, IMAGES_PER_HOUR, clientIpHeader);
+  app.addHook("onRequest", async (request) => {
+    request.accountId = PLAYGROUND_ACCOUNT_ID;
+  });
+  const checkRateLimit = createRateLimit(redis, {
+    limit: IMAGES_PER_HOUR,
+    windowSeconds: 60 * 60,
+    keyFor: (request) => `playground:${visitorKey(clientIp(request, clientIpHeader))}`,
+    describe: (secondsLeft) =>
+      `You have used your ${IMAGES_PER_HOUR} images for this hour. Try again in ${plural(Math.ceil(secondsLeft / 60), "minute")}.`,
+  });
 
   // The website calls this to find out whether the server is awake.
   app.get("/status", async () => ({ ready: true }));
 
-  registerJobRoutes(
-    app,
-    { ...dependencies, accountId: PLAYGROUND_ACCOUNT_ID },
-    {
-      acceptUrls: false,
-      maxFileBytes: PLAYGROUND_MAX_FILE_BYTES,
-      limitOptions: keepSmall,
-      checkImage: refuseLargeAvif,
-      beforeSubmit: async (request, reply) => {
-        await checkRateLimit(request, reply);
-        await refillPlayground(dependencies.db);
-      },
+  registerJobRoutes(app, dependencies, {
+    acceptUrls: false,
+    maxFileBytes: PLAYGROUND_MAX_FILE_BYTES,
+    limitOptions: keepSmall,
+    checkImage: refuseLargeAvif,
+    beforeSubmit: async (request, reply) => {
+      await checkRateLimit(request, reply);
+      await refillPlayground(dependencies.db);
     },
-  );
+  });
 }
 
 /** Large results take more memory than the free server has. */

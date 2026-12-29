@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
   accounts,
+  createApiKey,
   createDatabase,
   createJob,
   creditEntries,
@@ -14,6 +15,7 @@ import { createImageQueue } from "@image-api/queue";
 import { transformOptionsSchema } from "@image-api/shared";
 import { createStorage, storageEnvSchema } from "@image-api/storage";
 import { eq } from "drizzle-orm";
+import type { InjectOptions } from "fastify";
 import { Redis } from "ioredis";
 import pg from "pg";
 import { expect } from "vitest";
@@ -39,6 +41,17 @@ export async function connectServices() {
     return account!.id;
   }
   const accountId = await createAccount(100);
+
+  const keys = new Map<string, Promise<string>>();
+  /** A working API key for an account, created the first time it is needed. */
+  function keyFor(id: string) {
+    if (!keys.has(id))
+      keys.set(
+        id,
+        createApiKey(db, id, "Test key").then(({ key }) => key),
+      );
+    return keys.get(id)!;
+  }
 
   /** Every credit must be accounted for, whatever a test did. */
   async function checkLedger() {
@@ -76,10 +89,13 @@ export async function connectServices() {
     getBalance: async (id = accountId) => (await getAccount(db, id)).balance,
     getJob,
 
-    buildApp: (overrides: Partial<AppDependencies> = {}) =>
-      buildApp({
+    /** Sends requests with the API key of `as`, or without any key if that is null. */
+    async buildApp({
+      as = accountId,
+      ...overrides
+    }: Partial<AppDependencies> & { as?: string | null } = {}) {
+      const app = await buildApp({
         db,
-        accountId,
         queue,
         storage,
         download: createDownloader(),
@@ -88,7 +104,15 @@ export async function connectServices() {
         pingPostgres: () => pool.query("select 1"),
         pingRedis: () => redis.ping(),
         ...overrides,
-      }),
+      });
+      const auth = as ? { authorization: `Bearer ${await keyFor(as)}` } : {};
+      return {
+        inject(request: string | InjectOptions) {
+          const options = typeof request === "string" ? { url: request } : request;
+          return app.inject({ ...options, headers: { ...auth, ...options.headers } });
+        },
+      };
+    },
 
     /** Stores an image and its job, exactly as the API does before queueing. */
     async submitJob(file: Buffer, options: Record<string, unknown> = {}): Promise<Job> {

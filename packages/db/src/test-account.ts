@@ -3,7 +3,7 @@ import type { Database } from "./client.ts";
 import { grantCredits } from "./credits.ts";
 import { accounts, creditEntries } from "./schema.ts";
 
-/** Every request uses this account until API keys exist. */
+/** For local development only. Production never creates it. */
 export const TEST_ACCOUNT_ID = "00000000-0000-4000-8000-000000000001";
 const STARTING_CREDITS = 100;
 

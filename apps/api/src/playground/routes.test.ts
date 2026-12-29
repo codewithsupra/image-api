@@ -10,7 +10,7 @@ import { eq, sql } from "drizzle-orm";
 import { Redis } from "ioredis";
 import { afterAll, expect, test } from "vitest";
 import { connectServices, uploadForm } from "../../../../tests/services.ts";
-import { visitorKey } from "./rate-limit.ts";
+import { visitorKey } from "./visitor.ts";
 
 const services = await connectServices();
 const app = await services.buildApp();
@@ -165,13 +165,6 @@ test("tells visitors apart behind a proxy, using only the trusted header", async
   expect(await remaining({ "x-real-visitor": second })).toBe("9");
   expect(await remaining({ "x-real-visitor": first, "x-forwarded-for": second })).toBe("8");
   expect(await remaining({ "x-real-visitor": "nonsense" })).toBe("9"); // Counts the proxy.
-});
-
-test("/v1 is switched off unless it is given an account", async () => {
-  const closed = await services.buildApp({ accountId: undefined });
-  expect((await closed.inject("/v1/account")).statusCode).toBe(404);
-  expect((await closed.inject({ method: "POST", url: "/v1/jobs" })).statusCode).toBe(404);
-  expect((await closed.inject("/playground/status")).statusCode).toBe(200);
 });
 
 test("refuses large AVIF images, which need the most memory to open", async () => {

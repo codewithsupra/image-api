@@ -21,7 +21,6 @@ const submitQuerySchema = z.object({ wait: z.enum(["true", "false"]).default("fa
 
 export interface JobDependencies {
   db: Database;
-  accountId: string;
   queue: ImageQueue;
   storage: Storage;
   download: Download;
@@ -36,9 +35,10 @@ export interface JobRouteOptions extends UploadRules {
   beforeSubmit?: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
 }
 
+/** Needs a hook that sets `request.accountId`, which decides who pays and who sees what. */
 export function registerJobRoutes(
   app: FastifyInstance,
-  { db, accountId, queue, storage, download, maxWaitMs = DEFAULT_WAIT_MS }: JobDependencies,
+  { db, queue, storage, download, maxWaitMs = DEFAULT_WAIT_MS }: JobDependencies,
   { beforeSubmit, limitOptions, checkImage, ...uploadRules }: JobRouteOptions = {},
 ) {
   app.post("/jobs", async (request, reply) => {
@@ -52,7 +52,7 @@ export function registerJobRoutes(
     if (limitOptions) upload.options = limitOptions(upload.options);
     const { job, created } = await submitJob(
       { db, storage, download, log: request.log },
-      { accountId, upload, idempotencyKey, checkImage },
+      { accountId: request.accountId, upload, idempotencyKey, checkImage },
     );
     if (!created) reply.header("Idempotent-Replayed", "true");
 
@@ -80,7 +80,7 @@ export function registerJobRoutes(
       ? await db
           .select()
           .from(jobs)
-          .where(and(eq(jobs.id, id.data), eq(jobs.accountId, accountId)))
+          .where(and(eq(jobs.id, id.data), eq(jobs.accountId, request.accountId)))
       : [];
     if (!job) throw new ApiError(404, "job_not_found", "There is no job with this ID.");
     return presentJob(job, storage);

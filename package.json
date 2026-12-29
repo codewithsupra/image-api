@@ -12,6 +12,7 @@
     "db:generate": "pnpm --filter @image-api/db run generate",
     "db:migrate": "pnpm --filter @image-api/db run migrate",
     "db:seed": "pnpm --filter @image-api/db run seed",
+    "db:key": "pnpm --filter @image-api/db run key",
     "typecheck": "tsc --noEmit -p tsconfig.json && pnpm -r run typecheck",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",

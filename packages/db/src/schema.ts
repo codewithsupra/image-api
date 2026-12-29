@@ -20,10 +20,40 @@ export const accounts = pgTable(
   {
     id: uuid().primaryKey().defaultRandom(),
     name: text().notNull(),
+    // Only accounts of people who signed in have one. Names can change, IDs can't.
+    githubId: bigint("github_id", { mode: "number" }).unique(),
     balance: integer().notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [check("accounts_balance_not_negative", sql`${table.balance} >= 0`)],
+);
+
+/** Signed-in browsers. Only a hash of the cookie is stored. */
+export const sessions = pgTable("sessions", {
+  tokenHash: text("token_hash").primaryKey(),
+  accountId: uuid("account_id")
+    .notNull()
+    .references(() => accounts.id),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
+
+/** Only a hash of each key is stored, so a leaked database reveals no working keys. */
+export const apiKeys = pgTable(
+  "api_keys",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id),
+    name: text().notNull(),
+    hash: text().notNull().unique(),
+    // The first characters, so people can tell their keys apart.
+    prefix: text().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (table) => [index("api_keys_account_idx").on(table.accountId)],
 );
 
 export const jobStatus = pgEnum("job_status", ["queued", "processing", "completed", "failed"]);
@@ -82,6 +112,7 @@ export const jobs = pgTable(
     index("jobs_unfinished_idx")
       .on(table.status, table.queuedAt)
       .where(sql`${table.status} in ('queued', 'processing')`),
+    index("jobs_account_recent_idx").on(table.accountId, table.createdAt),
   ],
 );
 

@@ -20,17 +20,25 @@ pnpm dev
 
 ## Use the API
 
+Every request needs an API key. This creates one for the local test account:
+
+```sh
+KEY=$(pnpm --silent db:key)
+```
+
 Send an image. You get a job back straight away, and a worker processes it in the background.
 
 ```sh
-curl -F file=@photo.jpg -F width=800 -F format=webp http://localhost:4000/v1/jobs
-curl http://localhost:4000/v1/jobs/<id>
+curl -H "Authorization: Bearer $KEY" \
+  -F file=@photo.jpg -F width=800 -F format=webp http://localhost:4000/v1/jobs
+curl -H "Authorization: Bearer $KEY" http://localhost:4000/v1/jobs/<id>
 ```
 
 Or send its web address instead of a file:
 
 ```sh
 curl http://localhost:4000/v1/jobs \
+  -H "Authorization: Bearer $KEY" \
   -H "Content-Type: application/json" \
   -d '{ "url": "https://example.com/photo.jpg", "width": 800, "format": "webp" }'
 ```
@@ -55,11 +63,11 @@ Originals are deleted after 24 hours and results after 7 days.
 
 ### Credits
 
-Each job costs one credit, refunded if the job fails. With none left, you get `402 Payment Required`. Until API keys exist, every request uses one test account.
+Each job costs one credit, refunded if the job fails. With none left, you get `402 Payment Required`. Each account can send 60 images a minute.
 
 ```sh
-curl http://localhost:4000/v1/account   # see what is left
-pnpm db:seed 100                        # add 100 credits
+curl -H "Authorization: Bearer $KEY" http://localhost:4000/v1/account   # see what is left
+pnpm db:seed 100   # add 100 credits to the test account
 ```
 
 To resend a request safely, for example after a lost connection, give it a unique `Idempotency-Key` header. Sending the same request with the same key returns the original job without charging again. If that job failed, use a new key to try again.
@@ -94,6 +102,17 @@ Every credit change is a row in `credit_entries`, which is only ever added to. E
 
 After every test file, the suite checks that all balances match the ledger and that each job cost exactly what it should.
 
+## How accounts stay safe
+
+- **API keys:** 256 random bits, shown once. The database keeps only a SHA-256 hash, so a leaked copy contains no working keys. Passwords need a slow hash because people choose guessable ones; random keys don't.
+- **Signing in with GitHub:** the app asks for no permissions and keeps only the person's GitHub ID and username. A `state` value ties each sign-in to the browser that started it, and PKCE makes a stolen code useless.
+- **Sessions:** a random token in a cookie that scripts can't read. It is also stored as a hash, so signing out ends the session on the server at once. That is why it isn't a JWT.
+- **Forged requests:** cookies are `SameSite=Lax`, and changes are refused unless the browser says they come from the website.
+- **One address:** the browser reaches these endpoints through the website (`/api/auth`, `/api/dashboard`), because browsers block cookies from other domains.
+- **Limits:** 5 active keys and 60 images a minute per account, whichever key is used. The key limit holds even when requests arrive at the same moment.
+
+To try sign-in locally, [create a GitHub OAuth app](https://github.com/settings/applications/new) with the callback address `http://localhost:3000/api/auth/github/callback`, and put its ID and secret in `.env`.
+
 ## The playground
 
 The website lets anyone try the API without an account. It has its own endpoints under `/playground`, so its limits never affect API customers.
@@ -101,7 +120,6 @@ The website lets anyone try the API without an account. It has its own endpoints
 - **Per visitor:** 10 images an hour, counted by IP address. IPv6 visitors are counted by /64 block, because one person usually controls the whole block.
 - **For everyone together:** 100 images a day, paid from a shared playground account that refills on the first visit after midnight UTC. This still holds if Redis is down and the hourly limit can't be checked.
 - **Small images:** files up to 5 MB and results up to 1600 × 2400, to fit the free server's memory. It doesn't fetch web addresses.
-- **`/v1` is switched off on the public server** until API keys exist.
 
 Sample images: _The Great Wave_ and _Wheat Field with Cypresses_ from The Met's Open Access collection, and a space station photo from NASA. All are in the public domain.
 
