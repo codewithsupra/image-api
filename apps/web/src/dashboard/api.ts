@@ -13,9 +13,20 @@ export interface AccountJob extends Job {
   output: (NonNullable<Job["output"]> & { expired: boolean }) | null;
 }
 
+export interface Plan {
+  name: "free" | "pro";
+  monthlyCredits: number;
+  /** When credits start fresh or, for a cancelled plan, when it ends. */
+  renewsAt: string | null;
+  isEnding: boolean;
+  canUpgrade: boolean;
+}
+
 export interface Account {
   name: string;
   credits: number;
+  /** Missing for a few minutes when the website updates before the API. */
+  plan?: Plan;
   keys: ApiKey[];
   jobs: AccountJob[];
 }
@@ -36,6 +47,10 @@ export const createKey = (name: string) =>
   });
 
 export const deleteKey = (id: string) => call<void>(`/dashboard/keys/${id}`, { method: "DELETE" });
+
+/** Returns the address of Stripe's page for paying, or for managing the plan. */
+export const openPlanPage = (page: "checkout" | "portal") =>
+  call<{ url: string }>(`/billing/${page}`, { method: "POST" });
 
 export const signOut = () => call<void>("/auth/sign-out", { method: "POST" });
 

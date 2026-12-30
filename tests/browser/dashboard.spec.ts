@@ -66,7 +66,7 @@ test("from signing in to a finished image, then out again", async ({ page, reque
   const images = page.getByRole("list", { name: "Recent images" });
   await expect(images.getByText(/^\d+% smaller$/)).toBeVisible({ timeout: 15_000 });
   await expect(images).toContainText(/557\sKB JPEG to \d+\sKB WebP, 400\s×\s\d+/);
-  await expect(page.getByLabel("Credits")).toContainText("99");
+  await expect(page.getByLabel("Credits", { exact: true })).toContainText("99");
   const download = page.waitForEvent("download");
   await images.getByRole("button", { name: /^Download/ }).click();
   expect((await download).suggestedFilename()).toMatch(/\.webp$/);
@@ -126,9 +126,24 @@ const job = (id: number, values: object) => ({
   createdAt: ago(id * HOUR),
   ...values,
 });
+const FREE_PLAN = {
+  name: "free",
+  monthlyCredits: 100,
+  renewsAt: "2027-01-01T00:00:00.000Z",
+  isEnding: false,
+  canUpgrade: true,
+};
+const PRO_PLAN = {
+  name: "pro",
+  monthlyCredits: 10_000,
+  renewsAt: "2027-01-30T23:30:00.000Z",
+  isEnding: false,
+  canUpgrade: false,
+};
 const FULL = {
   name: "a-person-with-quite-a-long-github-name",
   credits: 1_000,
+  plan: FREE_PLAN,
   keys: Array.from({ length: 5 }, (_, i) => ({
     id: String(i),
     name: i ? `Key ${i}` : "x".repeat(50),
@@ -188,6 +203,11 @@ for (const [name, width, height] of [
     await expect(page.getByText("Being converted")).toBeVisible();
     await expect(page.getByText("You have 5 keys, which is the most allowed.")).toBeVisible();
     await expect(page.getByText("The file was deleted after 7 days.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Upgrade to Pro" })).toBeVisible();
+    await expectToFit();
+    account = { ...FULL, credits: 10_000, plan: PRO_PLAN };
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Manage plan" })).toBeVisible();
     await expectToFit();
   });
 }
@@ -210,5 +230,71 @@ test("keeps showing the page when an update fails, and explains a failed action"
   await page.route("**/api/dashboard", (route) => route.abort());
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(page.getByRole("button", { name: "Create key" })).toBeEnabled();
-  await expect(page.getByLabel("Credits")).toContainText("1000");
+  await expect(page.getByLabel("Credits", { exact: true })).toContainText("1,000");
+});
+
+test("upgrades to Pro on Stripe's page, and shows the new plan afterwards", async ({ page }) => {
+  let account: object = { ...FULL, credits: 40 };
+  await page.route("**/api/dashboard", (route) => route.fulfill({ json: account }));
+  await page.route("https://checkout.stripe.test/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "Stripe" }),
+  );
+  await page.route("**/api/billing/checkout", (route) =>
+    route.fulfill({
+      status: 409,
+      json: { error: { code: "already_pro", message: "You already have Pro." } },
+    }),
+  );
+  await page.goto("/dashboard");
+  await expect(page.getByLabel("Credits", { exact: true })).toContainText(
+    "Free plan: back to 100 on 1 January.",
+  );
+  await expect(page.getByText("no real money is taken")).toBeVisible();
+  const upgrade = page.getByRole("button", { name: "Upgrade to Pro" });
+  await upgrade.click();
+  await expect(page.locator("main").getByRole("alert")).toHaveText("You already have Pro.");
+
+  await page.unroute("**/api/billing/checkout");
+  await page.route("**/api/billing/checkout", (route) =>
+    route.fulfill({ json: { url: "https://checkout.stripe.test/pay" } }),
+  );
+  await upgrade.click();
+  await expect(page).toHaveURL("https://checkout.stripe.test/pay");
+
+  account = { ...FULL, credits: 10_000, plan: PRO_PLAN };
+  await page.goto("/dashboard");
+  await expect(page.getByLabel("Credits", { exact: true })).toContainText("10,000");
+  await expect(page.getByLabel("Credits", { exact: true })).toContainText(
+    "back to 10,000 on 30 January.",
+  );
+  await expect(upgrade).toBeHidden();
+});
+
+test("manages the plan on Stripe's page, and says when a cancelled one ends", async ({ page }) => {
+  await page.route("**/api/dashboard", (route) =>
+    route.fulfill({ json: { ...FULL, plan: { ...PRO_PLAN, isEnding: true } } }),
+  );
+  await page.route("**/api/billing/portal", (route) =>
+    route.fulfill({ json: { url: "https://billing.stripe.test/plan" } }),
+  );
+  await page.route("https://billing.stripe.test/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "Stripe" }),
+  );
+  await page.goto("/dashboard");
+  await expect(page.getByLabel("Credits", { exact: true })).toContainText(
+    "Pro ends on 30 January.",
+  );
+  await page.getByRole("button", { name: "Manage plan" }).click();
+  await expect(page).toHaveURL("https://billing.stripe.test/plan");
+});
+
+test("works without plans, while the API is older or payments are not set up", async ({ page }) => {
+  let account: object = { ...FULL, plan: undefined };
+  await page.route("**/api/dashboard", (route) => route.fulfill({ json: account }));
+  await page.goto("/dashboard");
+  await expect(page.getByLabel("Credits", { exact: true })).toContainText("1,000");
+  account = { ...FULL, plan: { ...FREE_PLAN, canUpgrade: false } };
+  await page.reload();
+  await expect(page.getByLabel("Credits", { exact: true })).toContainText("Free plan");
+  await expect(page.getByRole("button", { name: "Upgrade to Pro" })).toBeHidden();
 });

@@ -9,6 +9,7 @@ import { signOut, type Account, type AccountJob } from "./api.ts";
 import { firstCommand } from "./command.ts";
 import { ImageList } from "./image-list.tsx";
 import { Keys, type NewKey } from "./keys.tsx";
+import { describeRenewal, PlanSection, showCredits } from "./plan.tsx";
 import { useAccount } from "./use-account.ts";
 
 /** Download links last 15 minutes. */
@@ -82,11 +83,14 @@ export function Dashboard({ apiUrl }: { apiUrl: string }) {
           {problem && <Alert message={problem} />}
           <section aria-label="Credits">
             <p className="text-(length:--figure) leading-[0.83] font-semibold tracking-[-0.045em]">
-              {account.credits}
+              {showCredits(account.credits)}
             </p>
             <p className="mt-3.5 text-lg leading-6">
               {account.credits === 1 ? "credit" : "credits"} left. Each image costs one.
             </p>
+            {account.plan && (
+              <p className="text-[17px] leading-6">{describeRenewal(account.plan)}</p>
+            )}
           </section>
           <Keys
             keys={account.keys}
@@ -95,6 +99,7 @@ export function Dashboard({ apiUrl }: { apiUrl: string }) {
             onChange={refresh}
             onError={onError}
           />
+          {account.plan && <PlanSection plan={account.plan} onError={onError} />}
         </div>
         <section aria-labelledby="images-title" className="min-w-0 side:order-1 side:pl-6">
           <h2 id="images-title" className="mb-3 text-[22px] leading-7 font-semibold">
@@ -195,7 +200,7 @@ function SignIn() {
         Use it from your own code
       </h1>
       <p className="mt-3 text-[17px] leading-[23px] side:mt-4.5 side:text-lg side:leading-[25px]">
-        Sign in to get an API key and 100 free credits. Each image costs one credit.
+        Sign in to get an API key and 100 free credits a month. Each image costs one credit.
       </p>
       {problem && (
         <div className="mt-4">
