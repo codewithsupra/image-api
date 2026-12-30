@@ -78,9 +78,12 @@ export function Playground({ apiUrl }: { apiUrl: string }) {
       <main className="flex flex-1 flex-col side:grid side:grid-cols-[minmax(0,1fr)_var(--column)] side:grid-rows-[auto_minmax(0,1fr)]">
         <header className="flex h-13 shrink-0 items-center justify-between px-4 text-[17px] mid:h-15 mid:px-6 side:col-start-2 side:h-auto side:px-6 side:pt-3">
           <span className="font-bold">Image API</span>
-          <nav className="flex gap-4 side:gap-5">
+          <nav className="flex gap-4">
             <Link href="/dashboard" className="py-2.5 underline hover:decoration-2">
-              Get an API key
+              <span className="sr-only mid:not-sr-only side:not-sr-only">Get an </span>API key
+            </Link>
+            <Link href="/docs" className="py-2.5 underline hover:decoration-2">
+              Guide
             </Link>
             {/* The narrowest phones have no room for it. */}
             <Link href="/status" className="py-2.5 underline hover:decoration-2 max-[359px]:hidden">

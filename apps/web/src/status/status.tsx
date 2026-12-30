@@ -28,6 +28,9 @@ export function Status({ apiUrl }: { apiUrl: string }) {
           <Link href="/" className={link}>
             Playground
           </Link>
+          <Link href="/docs" className={link}>
+            Guide
+          </Link>
           <a href={GITHUB_URL} className={link}>
             <span className="sr-only mid:not-sr-only side:not-sr-only">Code on </span>GitHub
           </a>

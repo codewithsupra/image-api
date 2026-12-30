@@ -1,5 +1,5 @@
 /** A picture anyone can fetch, so the first command works without a file of your own. */
-const SAMPLE_URL = "https://image-api-playground.vercel.app/samples/great-wave.png";
+export const SAMPLE_URL = "https://image-api-playground.vercel.app/samples/great-wave.png";
 
 export const KEY_PLACEHOLDER = "YOUR_API_KEY";
 

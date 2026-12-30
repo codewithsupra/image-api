@@ -2,7 +2,19 @@
 
 import { useEffect, useState } from "react";
 
-export function CurlCommand({ command }: { command: string }) {
+interface CurlCommandProps {
+  command: string;
+  /** What the command is for, for people using a screen reader. */
+  label?: string;
+  /** Keeps the line breaks. Long lines scroll sideways, and phones get the button below. */
+  hasLines?: boolean;
+}
+
+export function CurlCommand({
+  command,
+  label = "Do the same from your code",
+  hasLines = false,
+}: CurlCommandProps) {
   const [isCopied, setIsCopied] = useState(false);
 
   useEffect(() => {
@@ -18,12 +30,12 @@ export function CurlCommand({ command }: { command: string }) {
 
   return (
     <section
-      aria-label="Do the same from your code"
-      className="flex min-h-15 items-center justify-between gap-3.5 bg-ink px-4 py-3 text-white side:gap-5 side:px-5 side:py-2"
+      aria-label={label}
+      className={`flex min-h-15 justify-between gap-3.5 bg-ink px-4 py-3 text-white side:gap-5 side:px-5 ${hasLines ? "flex-col mid:flex-row side:flex-row" : "items-center side:py-2"}`}
     >
       <code
         tabIndex={0}
-        className="min-w-0 text-[12.5px] leading-[17px] wrap-anywhere focus-visible:outline-white mid:text-sm side:text-[13.5px]"
+        className={`min-w-0 text-[12.5px] focus-visible:outline-white mid:text-sm side:text-[13.5px] ${hasLines ? "self-stretch overflow-x-auto py-1 leading-5 whitespace-pre" : "leading-[17px] wrap-anywhere"}`}
       >
         {command}
       </code>

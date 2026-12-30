@@ -2,7 +2,7 @@
 
 Resize, compress and convert images with one API call. Behind it: background jobs that survive crashes, credits that always add up, and a server that runs for free.
 
-**[Try it live](https://image-api-playground.vercel.app)** (no account needed) · [Status page](https://image-api-playground.vercel.app/status) · [API guide](docs/api.md)
+**[Try it live](https://image-api-playground.vercel.app)** (no account needed) · [Status page](https://image-api-playground.vercel.app/status) · [API guide](https://image-api-playground.vercel.app/docs)
 
 ![The live site turns a 3.7 MB painting into a 210 KB file that looks the same, then compares the two](docs/demo.gif)
 

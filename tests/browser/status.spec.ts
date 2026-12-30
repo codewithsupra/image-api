@@ -78,7 +78,7 @@ for (const [name, width, height] of [
   test(`fits a ${name}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.route("**/metrics", (route) => route.fulfill({ json: BUSY }));
-    for (const path of ["/", "/status"]) {
+    for (const path of ["/", "/status", "/docs"]) {
       await page.goto(path);
       if (path === "/status") await expect(page.getByText("1,284")).toBeVisible();
       const extra = await page.evaluate(

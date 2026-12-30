@@ -139,9 +139,12 @@ function Shell({ account, onSignOut, children }: ShellProps) {
         <Link href="/" className="py-2.5 font-bold hover:underline">
           Image API
         </Link>
-        <nav className="flex min-w-0 items-center gap-x-5">
+        <nav className="flex min-w-0 items-center gap-x-4 mid:gap-x-5 side:gap-x-5">
           <Link href="/" className={link}>
             Playground
+          </Link>
+          <Link href="/docs" className={link}>
+            Guide
           </Link>
           <a href={GITHUB_URL} className={`${link} hidden mid:block side:block`}>
             Code on GitHub
