@@ -27,7 +27,8 @@ export function startReporting({
   Sentry.init({
     dsn,
     release,
-    environment: "production",
+    // Only the live server knows its release.
+    environment: release ? "production" : "development",
     // Only errors. The defaults also watch requests, which costs memory and
     // collects details about people that we don't want to send.
     defaultIntegrations: false,

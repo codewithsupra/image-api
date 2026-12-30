@@ -48,6 +48,7 @@ it("reports what is logged as an error, and only that", async () => {
   expect(events).toHaveLength(1);
   expect(events[0]).toMatchObject({
     release: "abc",
+    environment: "production",
     tags: { program: "worker", log: "job failed" },
     exception: { values: [{ type: "TypeError", value: "broken" }] },
   });
