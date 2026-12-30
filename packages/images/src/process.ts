@@ -52,7 +52,8 @@ function encode(image: Sharp, format: ImageFormat, quality?: number): Sharp {
     case "jpeg":
       return image.jpeg({ quality: quality ?? 80, mozjpeg: true });
     case "webp":
-      return image.webp({ quality: quality ?? 80 });
+      // The default effort of 4 takes up to 1.8 times longer, to save 1 to 6% of the file.
+      return image.webp({ quality: quality ?? 80, effort: 2 });
     case "avif":
       // The default effort of 4 takes about 20 times longer for the same file size.
       return image.avif({ quality: quality ?? 50, effort: 2 });
