@@ -103,9 +103,10 @@ async function startServer() {
     ...settings.flatMap((setting) => ["-e", setting]),
     NAME,
   );
+  const startedAt = performance.now();
   for (let tries = 0; tries < 300; tries++) {
     const response = await fetch(`${API}/health`).catch(() => null);
-    if (response?.ok) return;
+    if (response?.ok) return Math.round((performance.now() - startedAt) / 100) / 10;
     await sleep(300);
   }
   throw new Error(`The server did not start:\n${docker("logs", NAME)}`);
@@ -248,7 +249,7 @@ try {
   }
   await cleanUp();
   note(`Starting it with ${args.memory} of memory and ${args.cpus} CPU`);
-  await startServer();
+  const startSeconds = await startServer();
 
   const total = 1 + Number(args.steady) + Number(args.burst);
   keys = await Promise.all(
@@ -286,7 +287,7 @@ try {
       }),
     );
   });
-  const checks = await check();
+  const checks = { startSeconds, ...(await check()) };
 
   if (args.json) console.log(JSON.stringify({ steady, burst, checks }));
   else {

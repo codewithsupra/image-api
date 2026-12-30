@@ -1,5 +1,6 @@
 import { createDatabase } from "@image-api/db";
 import { createImageQueue } from "@image-api/queue";
+import { finishReporting, startReporting } from "@image-api/reports";
 import { loadEnv } from "@image-api/shared";
 import { createStorage, storageEnvSchema } from "@image-api/storage";
 import { Redis } from "ioredis";
@@ -17,12 +18,21 @@ const env = loadEnv(
   storageEnvSchema.extend({
     DATABASE_URL: z.url(),
     REDIS_URL: z.url(),
+    // Without it, errors only go to the logs.
+    SENTRY_DSN: z.string().optional(),
+    // Set by Render: which version of the code is running.
+    RENDER_GIT_COMMIT: z.string().optional(),
     LOG_LEVEL: z.string().default("info"),
     // Lets tests run a worker without sharing the development queue.
     QUEUE_PREFIX: z.string().optional(),
   }),
 );
-const log = pino({ name: "worker", level: env.LOG_LEVEL });
+const hooks = startReporting({
+  dsn: env.SENTRY_DSN,
+  program: "worker",
+  release: env.RENDER_GIT_COMMIT,
+});
+const log = pino({ name: "worker", level: env.LOG_LEVEL, hooks });
 
 // BullMQ needs null here so the worker keeps waiting through Redis outages.
 const connection = new Redis(env.REDIS_URL, { maxRetriesPerRequest: null });
@@ -60,6 +70,7 @@ async function shutdown() {
   connection.disconnect();
   services.storage.close();
   await pool.end();
+  await finishReporting();
 }
 process.once("SIGTERM", shutdown);
 process.once("SIGINT", shutdown);

@@ -1,0 +1,17 @@
+{
+  "name": "@image-api/reports",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@sentry/node": "^11.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "pino": "catalog:",
+    "typescript": "catalog:"
+  }
+}

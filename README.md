@@ -167,6 +167,14 @@ The API and worker share a server with 512 MB of memory and a tenth of a process
 
 At most 30 MB of uploads are held in memory at once. Beyond that the API answers `503`, because running out of memory would stop it for everyone.
 
+### When something breaks
+
+Whatever the API or worker logs as an error is also sent to Sentry, if `SENTRY_DSN` is set. Problems with someone's image are not errors.
+
+- **Private details stay here:** each report is built from a short list of allowed fields. Keys, email addresses, IP addresses, links and database values are removed from messages.
+- **An outage can't use up the free plan:** the same problem is sent at most once an hour, and each program sends at most six an hour.
+- **The cost:** about 14 MB of memory, measured with `pnpm load-test`.
+
 ## Checks
 
 ```sh

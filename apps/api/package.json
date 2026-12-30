@@ -14,6 +14,7 @@
     "@image-api/db": "workspace:*",
     "@image-api/images": "workspace:*",
     "@image-api/queue": "workspace:*",
+    "@image-api/reports": "workspace:*",
     "@image-api/shared": "workspace:*",
     "@image-api/storage": "workspace:*",
     "drizzle-orm": "catalog:",
