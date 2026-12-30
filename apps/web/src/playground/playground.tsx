@@ -82,8 +82,12 @@ export function Playground({ apiUrl }: { apiUrl: string }) {
             <Link href="/dashboard" className="py-2.5 underline hover:decoration-2">
               Get an API key
             </Link>
+            {/* The narrowest phones have no room for it. */}
+            <Link href="/status" className="py-2.5 underline hover:decoration-2 max-[359px]:hidden">
+              Status
+            </Link>
             <a href={GITHUB_URL} className="py-2.5 underline hover:decoration-2">
-              <span className="sr-only mid:not-sr-only side:not-sr-only">Code on </span>GitHub
+              <span className="sr-only mid:not-sr-only">Code on </span>GitHub
             </a>
           </nav>
         </header>

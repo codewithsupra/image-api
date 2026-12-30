@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CurlCommand } from "../curl-command.tsx";
 import { GITHUB_URL } from "../links.ts";
+import { Loading } from "../loading.tsx";
 import { Alert } from "../playground/arrival.tsx";
 import { signOut, type Account, type AccountJob } from "./api.ts";
 import { firstCommand } from "./command.ts";
@@ -14,7 +15,6 @@ import { useAccount } from "./use-account.ts";
 
 /** Download links last 15 minutes. */
 const LINK_FRESH_MS = 10 * 60_000;
-const WAKING_AFTER_MS = 1_500;
 
 export function Dashboard({ apiUrl }: { apiUrl: string }) {
   const { view, refresh, retry, onError, markSignedOut } = useAccount(apiUrl);
@@ -157,26 +157,6 @@ function Shell({ account, onSignOut, children }: ShellProps) {
         </nav>
       </header>
       <main className="flex flex-1 flex-col">{children}</main>
-    </div>
-  );
-}
-
-function Loading() {
-  const [isSlow, setIsSlow] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setIsSlow(true), WAKING_AFTER_MS);
-    return () => clearTimeout(timer);
-  }, []);
-  return (
-    <div role="status">
-      <p className="text-[22px] leading-7 font-semibold">
-        {isSlow ? "Waking up the server" : "Loading"}
-      </p>
-      {isSlow && (
-        <p className="mt-1.5 text-[17px] leading-[23px]">
-          This takes about a minute on free hosting. The page continues by itself.
-        </p>
-      )}
     </div>
   );
 }

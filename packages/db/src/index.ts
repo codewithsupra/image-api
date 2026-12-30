@@ -22,6 +22,7 @@ export {
   startPlanCheck,
   type Subscription,
 } from "./plans.ts";
+export { getMetrics } from "./metrics.ts";
 export { runMigrations } from "./migrate.ts";
 export {
   PLAYGROUND_ACCOUNT_ID,

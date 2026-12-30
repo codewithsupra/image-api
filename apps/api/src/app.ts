@@ -16,6 +16,7 @@ import { registerDashboard } from "./dashboard.ts";
 import { ApiError, registerErrorHandling } from "./errors.ts";
 import { registerJobRoutes } from "./jobs/routes.ts";
 import { registerUploads } from "./jobs/upload.ts";
+import { registerMetrics } from "./metrics.ts";
 import { registerPlayground, type PlaygroundDependencies } from "./playground/routes.ts";
 import { createRateLimit, plural } from "./rate-limit.ts";
 
@@ -94,6 +95,8 @@ export async function buildApp({
   await app.register((playground) => registerPlayground(playground, dependencies), {
     prefix: "/playground",
   });
+
+  await app.register((metrics) => registerMetrics(metrics, dependencies), { prefix: "/metrics" });
 
   async function check(name: string, ping: () => Promise<unknown>): Promise<ServiceStatus> {
     try {

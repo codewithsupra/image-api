@@ -12,6 +12,7 @@ export async function claimAttempt(db: Database, { jobId, attempt }: ImageJobPay
     .set({
       status: "processing",
       attempts: attempt,
+      startedAt: new Date(),
       leaseExpiresAt: new Date(Date.now() + LEASE_MS),
     })
     .where(and(eq(jobs.id, jobId), eq(jobs.status, "queued"), eq(jobs.attempts, attempt - 1)))

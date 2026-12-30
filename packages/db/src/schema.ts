@@ -95,6 +95,8 @@ export const jobs = pgTable(
     attempts: integer().notNull().default(0),
     // When the next attempt was handed to the queue. Empty means it still must be.
     queuedAt: timestamp("queued_at", { withTimezone: true }),
+    // When the current or last attempt began. Missing on jobs from before we recorded it.
+    startedAt: timestamp("started_at", { withTimezone: true }),
     // While processing: when to assume the worker has died.
     leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
     finishedAt: timestamp("finished_at", { withTimezone: true }),
