@@ -8,7 +8,7 @@ import {
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { CurlCommand } from "../curl-command.tsx";
-import { GITHUB_URL } from "../links.ts";
+import { FEEDBACK_URL, GITHUB_URL } from "../links.ts";
 import {
   checkCredits,
   checkJob,
@@ -249,6 +249,13 @@ export function Guide({ apiUrl }: { apiUrl: string }) {
               in its <Code>error</Code>:
             </p>
             <Rows rows={JOB_ERRORS.map(({ code, fix }) => [code, fix])} />
+            <p>
+              Stuck, or found a problem?{" "}
+              <a href={FEEDBACK_URL} className={LINK}>
+                Tell me on GitHub
+              </a>
+              .
+            </p>
           </Section>
         </main>
       </div>

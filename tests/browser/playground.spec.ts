@@ -235,3 +235,34 @@ test("goes back to the samples", async ({ page }) => {
   await expect(sample(page)).toBeVisible();
   await expect(page.getByRole("button", { name: "Choose an image" })).toBeVisible();
 });
+
+test("reuses today's result for a sample, and can still convert it live", async ({ page }) => {
+  const keys: (string | undefined)[] = [];
+  await fakeApi(page, [job("completed"), job("queued"), job("completed")]);
+  page.on("request", (request) => {
+    if (request.method() === "POST") keys.push(request.headers()["idempotency-key"]);
+  });
+  await page.goto("/");
+  await sample(page).click();
+  await expect(page.getByText("94% smaller, saved earlier")).toBeVisible();
+  await page.getByRole("button", { name: "Convert it live" }).click();
+  await expect(page.getByText(/94% smaller, in \d+\.\d s/)).toBeVisible();
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).toMatch(/^sample_great-wave\.png_1200_webp_80_\d{4}-\d\d-\d\d$/);
+  expect(keys[1]).not.toMatch(/^sample/);
+});
+
+for (const [problem, answer] of [
+  ["someone used its key for another image", failure(409, "idempotency_key_reused")],
+  [
+    "the earlier attempt failed",
+    { status: 200, json: { ...job("queued").json, status: "failed" } },
+  ],
+] as const) {
+  test(`converts a sample itself when ${problem}`, async ({ page }) => {
+    await fakeApi(page, [answer, job("queued"), job("completed")]);
+    await page.goto("/");
+    await sample(page).click();
+    await expect(page.getByText(/94% smaller, in \d+\.\d s/)).toBeVisible();
+  });
+}

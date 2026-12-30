@@ -1,3 +1,5 @@
+import { toFields, type Options } from "./options.ts";
+
 /** The previews are small copies, so a phone does not download the real files on arrival. */
 export const SAMPLES = [
   {
@@ -33,6 +35,16 @@ export const SAMPLES = [
 ] as const;
 
 export type Sample = (typeof SAMPLES)[number];
+
+/**
+ * Everyone who picks the same sample and settings on the same day sends the same
+ * Idempotency-Key, so the server converts it once and then answers with that job.
+ * Results are kept for 7 days, so one from today is always still there.
+ */
+export function sampleKey(fileName: string, options: Options, now = new Date()): string {
+  const values = toFields(options).map(([, value]) => value);
+  return ["sample", fileName, ...values, now.toISOString().slice(0, 10)].join("_");
+}
 
 export async function loadSample({ file, mime }: Sample, signal: AbortSignal): Promise<File> {
   const response = await fetch(`/samples/${file}`, { signal });

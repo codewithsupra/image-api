@@ -58,4 +58,6 @@ pnpm dev
 
 Then open http://localhost:3000. More in [Working on the code](docs/development.md).
 
+The code is available under the [MIT licence](LICENSE).
+
 Sample images: _The Great Wave_ and _Wheat Field with Cypresses_ from The Met's Open Access collection, and a space station photo from NASA. All are in the public domain.

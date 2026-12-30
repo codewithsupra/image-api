@@ -60,8 +60,10 @@ export function Stamp({ result, picture, hasLanded, onLanded }: StampProps) {
         <p className="mt-1.5">
           Result, {output.width} × {output.height} {FORMAT_NAMES[output.format]}
           <br />
-          <strong className="font-semibold">{describeChange(input.bytes, output.bytes)}</strong>, in{" "}
-          {result.seconds.toFixed(1)} s
+          <strong className="font-semibold">
+            {describeChange(input.bytes, output.bytes)}
+          </strong>,{" "}
+          {result.seconds === null ? "saved earlier" : `in ${result.seconds.toFixed(1)} s`}
         </p>
         <p className="mt-1.5 text-soft">{explain(result.job, layout)}</p>
       </div>

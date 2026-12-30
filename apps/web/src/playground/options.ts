@@ -21,6 +21,12 @@ export const WIDTHS = [1600, 1200, 800, 400];
 export const defaultQuality = (format: ImageFormat) => (format === "avif" ? 50 : 80);
 export const DEFAULT_OPTIONS: Options = { format: "webp", width: 1200, quality: 80 };
 
+export function isSame(a: Options, b: Options): boolean {
+  return (
+    a.format === b.format && a.width === b.width && (a.format === "png" || a.quality === b.quality)
+  );
+}
+
 /** The form fields to send. PNG has no quality, because it stays lossless. */
 export function toFields({ format, width, quality }: Options): [string, string][] {
   const fields: [string, string][] = [

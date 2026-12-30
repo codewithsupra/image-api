@@ -1,6 +1,7 @@
 {
   "name": "image-api",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@11.2.2",
   "engines": {

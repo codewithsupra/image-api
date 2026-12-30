@@ -20,9 +20,11 @@ export interface Job {
 export class PlaygroundError extends Error {
   /** True when trying again won't help until the allowance refills. */
   readonly isLimit: boolean;
+  readonly code?: string;
 
   constructor(message: string, code?: string) {
     super(message);
+    this.code = code;
     this.isLimit = code === "rate_limited" || code === "insufficient_credits";
   }
 }
@@ -47,11 +49,38 @@ export async function waitUntilAwake(apiUrl: string, signal: AbortSignal): Promi
   throw new PlaygroundError("The server is not answering. Try again in a few minutes.");
 }
 
+interface Submitted {
+  job: Job;
+  /** True when the server already had this result, so nothing was converted now. */
+  isReused: boolean;
+}
+
+/** Uses the result of an earlier job with the same key, or converts the file if there is none. */
+export async function submitShared(
+  apiUrl: string,
+  file: File,
+  options: Options,
+  signal: AbortSignal,
+  key: string,
+): Promise<Submitted> {
+  try {
+    const job = await submitJob(apiUrl, file, options, signal, key);
+    if (job.status !== "failed") return { job, isReused: job.status === "completed" };
+  } catch (error) {
+    // Anyone can guess a shared key and use it for another image.
+    const isTaken = error instanceof PlaygroundError && error.code === "idempotency_key_reused";
+    if (!isTaken) throw error;
+  }
+  return { job: await submitJob(apiUrl, file, options, signal), isReused: false };
+}
+
 export async function submitJob(
   apiUrl: string,
   file: File,
   options: Options,
   signal: AbortSignal,
+  // With the same key, resending after a lost connection cannot create two jobs.
+  key: string = crypto.randomUUID(),
 ): Promise<Job> {
   const send = () => {
     const form = new FormData();
@@ -64,8 +93,6 @@ export async function submitJob(
       signal,
     });
   };
-  // With the same key, resending after a lost connection cannot create two jobs.
-  const key = crypto.randomUUID();
   let response: Response;
   try {
     response = await send();

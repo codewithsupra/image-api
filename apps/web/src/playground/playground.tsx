@@ -6,12 +6,13 @@ import { fetchJob } from "./api.ts";
 import { Alert, Arrival } from "./arrival.tsx";
 import { Controls } from "./controls.tsx";
 import { CurlCommand } from "../curl-command.tsx";
-import { GITHUB_URL } from "../links.ts";
+import { FEEDBACK_URL, GITHUB_URL } from "../links.ts";
 import {
   DEFAULT_OPTIONS,
   describeChange,
   FORMAT_NAMES,
   formatBytes,
+  isSame,
   nameType,
   toCurl,
   type Options,
@@ -222,7 +223,10 @@ function Introduction({ isWaking }: { isWaking: boolean }) {
         The same picture in a smaller file, with one API call
       </h1>
       <p className="mt-3 text-[17px] leading-[23px] side:mt-4.5 side:text-lg side:leading-[25px]">
-        Tap a sample to convert it. No account needed. The bigger the picture, the bigger its file.
+        Tap a sample to convert it. No account needed. The bigger the picture, the bigger its file.{" "}
+        <a href={FEEDBACK_URL} className="underline hover:decoration-2">
+          Send feedback
+        </a>
       </p>
       {isWaking && (
         <p role="status" className="mt-3 font-semibold">
@@ -312,7 +316,7 @@ function Actions(props: ActionsProps) {
             onClick={props.onConvert}
             className={`${button} ${isChanged || !result ? MAIN : SECOND}`}
           >
-            {isChanged ? "Convert" : "Convert again"}
+            {isChanged ? "Convert" : result?.seconds === null ? "Convert it live" : "Convert again"}
           </button>
         </>
       )}
@@ -341,12 +345,6 @@ function DropHere({ options }: { options: Options }) {
         </p>
       </div>
     </div>
-  );
-}
-
-function isSame(a: Options, b: Options): boolean {
-  return (
-    a.format === b.format && a.width === b.width && (a.format === "png" || a.quality === b.quality)
   );
 }
 

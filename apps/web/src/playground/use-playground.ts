@@ -7,11 +7,12 @@ import {
   followJob,
   PlaygroundError,
   submitJob,
+  submitShared,
   waitUntilAwake,
   type Job,
 } from "./api.ts";
-import type { Options } from "./options.ts";
-import { loadSample, type Sample } from "./samples.ts";
+import { isSame, type Options } from "./options.ts";
+import { loadSample, sampleKey, type Sample } from "./samples.ts";
 
 export interface Source {
   name: string;
@@ -20,6 +21,7 @@ export interface Source {
   previewUrl: string;
   /** Missing while a sample is still being downloaded. */
   file: File | null;
+  isSample: boolean;
 }
 
 export type Run =
@@ -32,7 +34,8 @@ export type Run =
 export interface Result {
   job: Job;
   options: Options;
-  seconds: number;
+  /** Missing when the server reused an earlier result. */
+  seconds: number | null;
   finishedAt: number;
 }
 
@@ -76,7 +79,12 @@ export function usePlayground(apiUrl: string) {
 
   /** Runs one conversion from start to end. Starting another one cancels it. */
   const start = useCallback(
-    async (getFile: (signal: AbortSignal) => File | Promise<File>, options: Options) => {
+    async (
+      getFile: (signal: AbortSignal) => File | Promise<File>,
+      options: Options,
+      /** Lets everyone who converts this sample share one result. */
+      sharedKey?: string,
+    ) => {
       currentRun.current?.abort();
       const { signal } = (currentRun.current = new AbortController());
       const update = (next: Run) => {
@@ -90,14 +98,16 @@ export function usePlayground(apiUrl: string) {
         signal.throwIfAborted();
         const startedAt = performance.now();
         update({ phase: "uploading", startedAt });
-        const job = await submitJob(apiUrl, file, options, signal);
+        const { job, isReused } = sharedKey
+          ? await submitShared(apiUrl, file, options, signal, sharedKey)
+          : { job: await submitJob(apiUrl, file, options, signal), isReused: false };
         await followJob(
           apiUrl,
           job,
           (latest) => {
             if (signal.aborted) return;
             if (latest.status === "completed") {
-              const seconds = (performance.now() - startedAt) / 1_000;
+              const seconds = isReused ? null : (performance.now() - startedAt) / 1_000;
               setResult({ job: latest, options, seconds, finishedAt: Date.now() });
               update({ phase: "done" });
             } else if (latest.status === "failed") {
@@ -129,7 +139,7 @@ export function usePlayground(apiUrl: string) {
         return;
       }
       setResult(null);
-      setSource(toSource(file));
+      setSource(toSource(file, false));
       void start(() => file, options);
     },
     [start],
@@ -140,16 +150,17 @@ export function usePlayground(apiUrl: string) {
       setResult(null);
       // Show the picture at once. The real file can take a while on a phone.
       const { file: name, mime, bytes, preview } = sample;
-      setSource({ name, mime, bytes, previewUrl: preview, file: null });
-      void start(async (signal) => {
+      setSource({ name, mime, bytes, previewUrl: preview, file: null, isSample: true });
+      const getFile = async (signal: AbortSignal) => {
         const file = await loadSample(sample, signal).catch(() => {
           signal.throwIfAborted();
           throw new PlaygroundError("The sample could not be loaded. Try another one.");
         });
         signal.throwIfAborted();
-        setSource(toSource(file));
+        setSource(toSource(file, true));
         return file;
-      }, options);
+      };
+      void start(getFile, options, sampleKey(name, options));
     },
     [start],
   );
@@ -157,9 +168,13 @@ export function usePlayground(apiUrl: string) {
   const convert = useCallback(
     (options: Options) => {
       const file = source?.file;
-      if (file) void start(() => file, options);
+      if (!file) return;
+      // Asking for the same result again means the visitor wants to see it happen.
+      const isRepeat = result !== null && isSame(result.options, options);
+      const sharedKey = source.isSample && !isRepeat ? sampleKey(source.name, options) : undefined;
+      void start(() => file, options, sharedKey);
     },
-    [source, start],
+    [source, result, start],
   );
 
   const reset = useCallback(() => {
@@ -172,9 +187,9 @@ export function usePlayground(apiUrl: string) {
   return { source, run, result, wakingSince, chooseFile, chooseSample, convert, reset };
 }
 
-function toSource(file: File): Source {
+function toSource(file: File, isSample: boolean): Source {
   const { name, size, type } = file;
-  return { name, mime: type, bytes: size, previewUrl: URL.createObjectURL(file), file };
+  return { name, mime: type, bytes: size, previewUrl: URL.createObjectURL(file), file, isSample };
 }
 
 /** Catches obvious problems before spending one of the visitor's images. */

@@ -12,4 +12,5 @@
 - **The bottleneck was the processor,** at 100% during a burst. Most of it went into writing WebP files.
 - **The fix:** a lower WebP effort setting. Files are 1 to 6% larger, and structural similarity (SSIM) to the original changes by less than 0.004.
 - **What didn't help:** converting two images at once was about 12% slower, because one image already keeps the processor busy. The worker still handles one at a time.
+- **Samples are shared:** the playground sends the same `Idempotency-Key` for the same sample, settings and day, so the server converts each one once and then reuses the result. The page says when it does, and offers to convert it live.
 - **These are laptop numbers,** with the database and storage on the same machine. The live server also waits for the network. Its own times are on the [Status page](https://image-api-playground.vercel.app/status).
